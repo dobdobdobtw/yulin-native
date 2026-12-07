@@ -341,6 +341,39 @@ private:
     void color(Uint8 r, Uint8 g, Uint8 b, Uint8 a = 255) { SDL_SetRenderDrawColor(renderer_, r, g, b, a); }
     void fill(SDL_Rect rect, Uint8 r, Uint8 g, Uint8 b, Uint8 a = 255) { color(r, g, b, a); SDL_RenderFillRect(renderer_, &rect); }
 
+    void renderCourtHud(int width, int height) {
+        const auto& state = simulation_.state();
+        const int panelW = 274;
+        const int panelX = width - panelW - 24;
+        fill({panelX, 20, panelW, 150}, 9, 16, 27, 225);
+        color(210, 169, 70, 230);
+        SDL_Rect outline{panelX, 20, panelW, 150};
+        SDL_RenderDrawRect(renderer_, &outline);
+
+        const int values[] = {std::clamp(state.gold, 0, 5000), state.morale, state.army, state.culture};
+        const Uint8 colors[][3] = {{224, 174, 58}, {74, 181, 111}, {89, 137, 219}, {178, 106, 211}};
+        for (int i = 0; i < 4; ++i) {
+            const int y = 43 + i * 28;
+            fill({panelX + 18, y, 230, 13}, 29, 38, 51, 255);
+            const int maxValue = i == 0 ? 5000 : 100;
+            const int bar = std::clamp(values[i] * 230 / maxValue, 2, 230);
+            fill({panelX + 18, y, bar, 13}, colors[i][0], colors[i][1], colors[i][2], 245);
+            fill({panelX + 18 + bar, y, 2, 13}, 245, 235, 190, 220);
+        }
+        const int seasonColor = static_cast<int>(state.season) * 42;
+        fill({panelX + 18, 154, 52, 6}, 210, static_cast<Uint8>(120 + seasonColor), 60, 255);
+        fill({panelX + 80, 154, std::min(150, state.turn * 12), 6}, 100, 155, 196, 255);
+        if (state.pendingEvent >= 0) {
+            fill({panelX + 238, 42, 18, 118}, 190, 45, 45, 235);
+            fill({panelX + 242, 48, 10, 20}, 255, 220, 110, 255);
+        }
+
+        const int stripY = height - 82;
+        fill({width - 330, stripY, 306, 28}, 8, 14, 24, 220);
+        const Uint8 commandColors[][3] = {{224, 174, 58}, {74, 181, 111}, {89, 137, 219}, {178, 106, 211}, {210, 75, 65}};
+        for (int i = 0; i < 5; ++i) fill({width - 316 + i * 59, stripY + 8, 42, 10}, commandColors[i][0], commandColors[i][1], commandColors[i][2], 230);
+    }
+
     void render(float /*dt*/) {
         int width = 1280, height = 720;
         SDL_GetWindowSize(window_, &width, &height);
@@ -424,6 +457,7 @@ private:
             color(116, 70, 35, 255);
             SDL_RenderDrawLine(renderer_, width - 174 + swing, height - 34 - bodyBob, width - 145 + swing, height - 65 - bodyBob);
         }
+        renderCourtHud(width, height);
         fill({24, 24, 260, 34}, 12, 20, 32, 205);
         fill({24, 24, 8, 8}, 246, 205, 78);
         fill({40, 24, std::max(2, stability_ * 230 / 100), 8}, 66, 160, 104);
