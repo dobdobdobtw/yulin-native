@@ -219,10 +219,11 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
                 localY += std::sin(phase * 0.45f) * 0.018f;
                 if (normalizedY > 0.72f) localZ += 0.025f;
             }
-            // GLB/OBJ 人物的正面朝 local -Z；facingYaw 則採用世界相機的
-            // (sin(yaw), -cos(yaw)) 座標系。直接套用會讓人物左右反向，
-            // 因此在模型層反轉 yaw，確保身體正面與移動向量一致。
-            const float correctedYaw = -modelYaw;
+            // 模型的臉部基準朝向與世界移動向量相差 180 度；facingYaw
+            // 使用 (sin(yaw), -cos(yaw))，在此補上正面校正，讓臉、胸口
+            // 與實際行進方向一致。
+            constexpr float Pi = 3.1415926535f;
+            const float correctedYaw = -modelYaw + Pi;
             const float rotatedX = localX * std::cos(correctedYaw) + localZ * std::sin(correctedYaw);
             const float rotatedZ = -localX * std::sin(correctedYaw) + localZ * std::cos(correctedYaw);
             const float orientedDepth = depth + rotatedX * forwardX + rotatedZ * forwardY;

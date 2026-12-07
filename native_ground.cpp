@@ -54,6 +54,13 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     constexpr float farDepth = 52.0f;
     constexpr float maxSlope = 0.76f;
 
+    // 先填滿地面應有的畫面區域；投影格網在極端俯視角下若有
+    // sub-pixel 間隙，不會露出 SDL 清除色形成黑色碎塊。
+    SDL_SetRenderDrawColor(renderer, 68, 103, 52, 255);
+    const int groundStart = std::clamp(horizon, 0, height);
+    SDL_Rect groundBase{0, groundStart, width, height - groundStart};
+    SDL_RenderFillRect(renderer, &groundBase);
+
     std::vector<SDL_Vertex> vertices;
     std::vector<int> indices;
     vertices.reserve(rows * columns * 4);

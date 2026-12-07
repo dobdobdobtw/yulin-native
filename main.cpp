@@ -258,8 +258,8 @@ private:
         const float dy = (forwardY * inputForward + rightY * inputSide) / length * speed;
         float nextX = std::clamp(worldX_ + dx, 1.1f, static_cast<float>(W - 2) - 0.1f);
         float nextY = std::clamp(worldY_ + dy, 1.1f, static_cast<float>(H - 2) - 0.1f);
-        // NPC 具有實體碰撞半徑，玩家不能直接穿過人物模型。
-        crowd_.resolvePlayerCollision(nextX, nextY, 0.58f);
+        // 玩家沿行進方向會把 NPC 擠開，而不是被 NPC 彈回或穿透人物。
+        crowd_.pushAsideByPlayer(nextX, nextY, dx, dy, 0.58f);
         houses_.resolvePlayerCollision(nextX, nextY, 0.32f);
         nextX = std::clamp(nextX, 1.1f, static_cast<float>(W - 2) - 0.1f);
         nextY = std::clamp(nextY, 1.1f, static_cast<float>(H - 2) - 0.1f);

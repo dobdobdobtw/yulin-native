@@ -34,7 +34,8 @@ public:
     NativeCrowd();
     void reset();
     void tick(float dt, CityCell emperorCell, const NativeCity& city);
-    void resolvePlayerCollision(float& worldX, float& worldZ, float radius = 0.52f) const;
+    void pushAsideByPlayer(float playerX, float playerZ, float moveX, float moveZ,
+                           float radius = 0.52f);
     NativeNpc* nearest(CityCell cell, int maxDistance = 4);
     NativeNpc* spawn(NpcKind kind, std::string name, std::string title, CityCell position);
     bool orderNearest(CityCell emperorCell, std::string& result);

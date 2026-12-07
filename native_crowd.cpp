@@ -83,24 +83,30 @@ void NativeCrowd::tick(float dt, CityCell emperorCell, const NativeCity& city) {
     }
 }
 
-void NativeCrowd::resolvePlayerCollision(float& worldX, float& worldZ, float radius) const {
+void NativeCrowd::pushAsideByPlayer(float playerX, float playerZ, float moveX, float moveZ, float radius) {
     const float safeRadius = std::max(0.25f, radius);
-    for (const auto& npc : npcs_) {
+    const float moveLength = std::sqrt(moveX * moveX + moveZ * moveZ);
+    float directionX = moveLength > 0.0001f ? moveX / moveLength : 1.0f;
+    float directionZ = moveLength > 0.0001f ? moveZ / moveLength : 0.0f;
+    for (auto& npc : npcs_) {
         if (!npc.alive) continue;
-        const float dx = worldX - npc.worldX;
-        const float dz = worldZ - npc.worldZ;
+        const float dx = playerX - npc.worldX;
+        const float dz = playerZ - npc.worldZ;
         const float distanceSquared = dx * dx + dz * dz;
         if (distanceSquared >= safeRadius * safeRadius) continue;
 
         const float distanceValue = std::sqrt(distanceSquared);
         if (distanceValue > 0.0001f) {
-            const float push = (safeRadius - distanceValue) / distanceValue;
-            worldX += dx * push;
-            worldZ += dz * push;
-        } else {
-            // 玩家與 NPC 完全重疊時沿固定方向推出，避免 NaN 或卡死。
-            worldX += safeRadius;
+            directionX = moveLength > 0.0001f ? directionX : dx / distanceValue;
+            directionZ = moveLength > 0.0001f ? directionZ : dz / distanceValue;
         }
+        const float push = safeRadius - distanceValue + 0.025f;
+        npc.worldX = std::clamp(npc.worldX + directionX * push, 1.2f,
+                                static_cast<float>(NativeCity::Width - 2) - 0.2f);
+        npc.worldZ = std::clamp(npc.worldZ + directionZ * push, 1.2f,
+                                static_cast<float>(NativeCity::Height - 2) - 0.2f);
+        npc.position.x = std::clamp(static_cast<int>(std::lround(npc.worldX)), 1, NativeCity::Width - 2);
+        npc.position.z = std::clamp(static_cast<int>(std::lround(npc.worldZ)), 1, NativeCity::Height - 2);
     }
 }
 
