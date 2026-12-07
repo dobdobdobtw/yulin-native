@@ -135,3 +135,24 @@ jobs:
             --repo $env:PUBLIC_RELEASE_REPO `
             --title "御臨天下 $tag" `
             --generate-notes
+
+      - name: Delete old private releases and tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ steps.release.outputs.tag }}'
+          $oldTags = gh release list --repo '${{ github.repository }}' --limit 100 --json tagName --jq '.[].tagName'
+          foreach ($oldTag in ($oldTags -split "`n" | Where-Object { $_ -and $_ -ne $tag })) {
+            gh release delete $oldTag --repo '${{ github.repository }}' --yes --cleanup-tag
+          }
+
+      - name: Delete old public releases and tags
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+        run: |
+          $tag = '${{ steps.release.outputs.tag }}'
+          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { throw 'Missing RELEASE_REPO_TOKEN repository secret.' }
+          $oldTags = gh release list --repo $env:PUBLIC_RELEASE_REPO --limit 100 --json tagName --jq '.[].tagName'
+          foreach ($oldTag in ($oldTags -split "`n" | Where-Object { $_ -and $_ -ne $tag })) {
+            gh release delete $oldTag --repo $env:PUBLIC_RELEASE_REPO --yes --cleanup-tag
+          }
