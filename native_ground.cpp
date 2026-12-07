@@ -13,9 +13,30 @@ bool NativeGround::load(SDL_Renderer* renderer, const char* path) {
     if (!renderer || !path) return false;
     SDL_Surface* surface = SDL_LoadBMP(path);
     if (!surface) return false;
-    texture_ = SDL_CreateTextureFromSurface(renderer, surface);
-    textureWidth_ = surface->w;
-    textureHeight_ = surface->h;
+    // 先把草地 BMP 平鋪成一張較大的材質，再用世界座標連續取樣；
+    // 不在每個相機格子重新從 0..1 開始，因此不會出現棋盤格接縫。
+    constexpr int tileCount = 4;
+    SDL_Surface* tiled = SDL_CreateRGBSurfaceWithFormat(
+        0, surface->w * tileCount, surface->h * tileCount,
+        surface->format->BitsPerPixel, surface->format->format);
+    if (tiled) {
+        SDL_Rect destination{0, 0, surface->w, surface->h};
+        for (int y = 0; y < tileCount; ++y) {
+            for (int x = 0; x < tileCount; ++x) {
+                destination.x = x * surface->w;
+                destination.y = y * surface->h;
+                SDL_BlitSurface(surface, nullptr, tiled, &destination);
+            }
+        }
+        texture_ = SDL_CreateTextureFromSurface(renderer, tiled);
+        textureWidth_ = tiled->w;
+        textureHeight_ = tiled->h;
+        SDL_FreeSurface(tiled);
+    } else {
+        texture_ = SDL_CreateTextureFromSurface(renderer, surface);
+        textureWidth_ = surface->w;
+        textureHeight_ = surface->h;
+    }
     SDL_FreeSurface(surface);
     if (!texture_) {
         textureWidth_ = textureHeight_ = 0;
@@ -70,6 +91,16 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
             const float side1 = (static_cast<float>(column + 1) / columns - 0.5f) * 2.0f;
             const float lateral0 = side0 * depth0 * maxSlope;
             const float lateral1 = side1 * depth1 * maxSlope;
+            const float wx[4] = {
+                worldX + std::sin(yaw) * depth0 + std::cos(yaw) * lateral0,
+                worldX + std::sin(yaw) * depth0 + std::cos(yaw) * lateral1,
+                worldX + std::sin(yaw) * depth1 + std::cos(yaw) * lateral1,
+                worldX + std::sin(yaw) * depth1 + std::cos(yaw) * lateral0};
+            const float wy[4] = {
+                worldY - std::cos(yaw) * depth0 + std::sin(yaw) * lateral0,
+                worldY - std::cos(yaw) * depth0 + std::sin(yaw) * lateral1,
+                worldY - std::cos(yaw) * depth1 + std::sin(yaw) * lateral1,
+                worldY - std::cos(yaw) * depth1 + std::sin(yaw) * lateral0};
             const float depth[4] = {depth0, depth0, depth1, depth1};
             const float lateral[4] = {lateral0, lateral1, lateral1, lateral0};
             const int base = static_cast<int>(vertices.size());
@@ -84,9 +115,8 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
                 vertex.color = {255, 255, 255, 255};
                 // 每個格使用連續的 0..1 UV。世界座標直接 wrap 到 0..1
                 // 時，跨過 0/1 邊界會被 SDL2 走最長路徑插值，造成拉絲破圖。
-                static constexpr float tileU[4] = {0.0f, 1.0f, 1.0f, 0.0f};
-                static constexpr float tileV[4] = {0.0f, 0.0f, 1.0f, 1.0f};
-                vertex.tex_coord = {tileU[i], tileV[i]};
+                vertex.tex_coord = {std::clamp(wx[i] / 100.0f, 0.0f, 1.0f),
+                                    std::clamp(wy[i] / 60.0f, 0.0f, 1.0f)};
                 vertices.push_back(vertex);
             }
             indices.insert(indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});

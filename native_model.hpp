@@ -37,6 +37,8 @@ private:
     } idleClip_, walkClip_;
     mutable std::vector<std::size_t> renderOrder_;
     mutable float renderOrderYaw_{1000.0f};
+    mutable std::size_t renderOrderFrame_{static_cast<std::size_t>(-1)};
+    mutable int renderOrderAnimationMode_{-1};
 };
 
 } // namespace yulin

@@ -20,6 +20,8 @@ bool NativeModel::loadObj(SDL_Renderer* renderer, const char* path, const char* 
     triangles_.clear();
     renderOrder_.clear();
     renderOrderYaw_ = 1000.0f;
+    renderOrderFrame_ = static_cast<std::size_t>(-1);
+    renderOrderAnimationMode_ = -1;
     hasUV_ = false;
     idleClip_ = {};
     walkClip_ = {};
@@ -123,6 +125,8 @@ void NativeModel::shutdown() {
     triangles_.clear();
     renderOrder_.clear();
     renderOrderYaw_ = 1000.0f;
+    renderOrderFrame_ = static_cast<std::size_t>(-1);
+    renderOrderAnimationMode_ = -1;
     hasUV_ = false;
     idleClip_ = {};
     walkClip_ = {};
@@ -156,20 +160,29 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
 
     // 同一幀所有 NPC 使用相同相機方向，因此模型內部三角面順序也相同。
     // 只在視角改變時排序一次，避免每名 NPC 重複排序 4,851 個三角面。
-    if (renderOrder_.size() != triangles_.size() || std::abs(renderOrderYaw_ - yaw) > 0.00001f) {
+    if (renderOrder_.size() != triangles_.size() || std::abs(renderOrderYaw_ - yaw) > 0.00001f ||
+        renderOrderFrame_ != frame || renderOrderAnimationMode_ != animationMode) {
         renderOrder_.resize(triangles_.size());
         for (std::size_t i = 0; i < renderOrder_.size(); ++i) renderOrder_[i] = i;
         std::sort(renderOrder_.begin(), renderOrder_.end(), [&](std::size_t lhs, std::size_t rhs) {
             const auto depth = [&](std::size_t index) {
                 const auto& triangle = triangles_[index];
-                const auto& a = vertices_[triangle.a];
-                const auto& b = vertices_[triangle.b];
-                const auto& c = vertices_[triangle.c];
-                return ((a.x + b.x + c.x) * forwardX + (a.z + b.z + c.z) * forwardY) / 3.0f;
+                auto localDepth = [&](int vertexIndex) {
+                    if (!skeletalAnimation) {
+                        const auto& vertex = vertices_[vertexIndex];
+                        return vertex.x * forwardX + vertex.z * forwardY;
+                    }
+                    const std::size_t offset = (frame * clip->vertexCount +
+                                                static_cast<std::size_t>(vertexIndex)) * 3;
+                    return clip->frames[offset] * forwardX + clip->frames[offset + 2] * forwardY;
+                };
+                return (localDepth(triangle.a) + localDepth(triangle.b) + localDepth(triangle.c)) / 3.0f;
             };
             return depth(lhs) > depth(rhs);
         });
         renderOrderYaw_ = yaw;
+        renderOrderFrame_ = frame;
+        renderOrderAnimationMode_ = animationMode;
     }
     static thread_local std::vector<SDL_Vertex> batch;
     batch.clear();
