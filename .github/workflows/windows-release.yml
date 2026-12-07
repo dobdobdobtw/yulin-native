@@ -83,26 +83,7 @@ jobs:
           Copy-Item (Join-Path $env:SDL_ROOT 'bin\SDL2.dll') $package\SDL2.dll
           Copy-Item launcher.ps1, launcher.cmd, start-pbr.cmd, README_WINDOWS.md $package
           New-Item -ItemType Directory -Force $package\assets | Out-Null
-          Copy-Item assets\sky_realistic.bmp $package\assets\sky_realistic.bmp
-          Copy-Item assets\ground_realistic.bmp $package\assets\ground_realistic.bmp
-          Copy-Item assets\npc_citizen_base.glb $package\assets\npc_citizen_base.glb
-          Copy-Item assets\npc_citizen_base_rigged.glb $package\assets\npc_citizen_base_rigged.glb
-          Copy-Item assets\npc_citizen_animated.glb $package\assets\npc_citizen_animated.glb
-          Copy-Item assets\npc_citizen_base.obj $package\assets\npc_citizen_base.obj
-          Copy-Item assets\npc_citizen_base_low.obj $package\assets\npc_citizen_base_low.obj
-          Copy-Item assets\npc_citizen_textured.obj $package\assets\npc_citizen_textured.obj
-          Copy-Item assets\npc_citizen_textured.mtl $package\assets\npc_citizen_textured.mtl
-          Copy-Item assets\npc_citizen_color.bmp $package\assets\npc_citizen_color.bmp
-          Copy-Item assets\npc_citizen_idle.anim $package\assets\npc_citizen_idle.anim
-          Copy-Item assets\npc_citizen_walk.anim $package\assets\npc_citizen_walk.anim
-          Copy-Item assets\ancient_realistic_building.obj $package\assets\ancient_realistic_building.obj
-          Copy-Item assets\ancient_realistic_building.bmp $package\assets\ancient_realistic_building.bmp
-          Copy-Item assets\ancient_realistic_building.glb $package\assets\ancient_realistic_building.glb
-          Copy-Item assets\ancient_realistic_building_basecolor.bmp $package\assets\ancient_realistic_building_basecolor.bmp
-          Copy-Item assets\ancient_realistic_building_normal.bmp $package\assets\ancient_realistic_building_normal.bmp
-          Copy-Item assets\ancient_realistic_building_orm.bmp $package\assets\ancient_realistic_building_orm.bmp
-          New-Item -ItemType Directory -Force $package\assets\dialogue | Out-Null
-          Copy-Item assets\dialogue\*.bmp $package\assets\dialogue\
+          Copy-Item assets\* $package\assets -Recurse -Force
           "https://github.com/${env:PUBLIC_RELEASE_REPO}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8
           $localVersion = [ordered]@{
             game = '御臨天下'
