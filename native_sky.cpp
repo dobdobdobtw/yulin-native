@@ -54,7 +54,13 @@ void NativeSky::render(SDL_Renderer* renderer, int width, int height, int horizo
                        float cameraX, float cameraY, float yaw, float pitch,
                        float fov, float worldTime) const {
     if (!renderer || width <= 0 || height <= 0) return;
-    const int skyBottom = std::clamp(horizon, 0, height);
+    // 地面使用真實 pitch 投影後，向上看時的地面起始線可能低於
+    // 傳統 horizon；天空若仍只畫到 horizon，中間會留下 SDL 清除色黑帶。
+    // 讓天空至少填到地面實際開始的位置，兩個模組不再產生空隙。
+    const float projectionForGround = static_cast<float>(height) * 0.46f;
+    const int groundStart = static_cast<int>(height * 0.5f -
+                                             projectionForGround * std::tan(pitch));
+    const int skyBottom = std::clamp(std::max(horizon, groundStart), 0, height);
     const float skyHeight = static_cast<float>(std::max(1, skyBottom));
     // 世界時間以較慢速度推進，避免太陽在測試時快速橫越天空。
     const float solarAngle = std::fmod(worldTime * 0.018f + 1.10f, 2.0f * Pi);
