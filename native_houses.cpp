@@ -125,10 +125,13 @@ void NativeHouses::render(SDL_Renderer* renderer, int width, int height, int hor
 void NativeHouses::resolvePlayerCollision(float& worldX, float& worldZ, float radius) const {
     const float safeRadius = std::max(0.05f, radius);
     for (const auto& house : houses_) {
-        const float minX = house.centerX - house.width * 0.5f - safeRadius;
-        const float maxX = house.centerX + house.width * 0.5f + safeRadius;
-        const float minZ = house.centerZ - house.depth * 0.5f - safeRadius;
-        const float maxZ = house.centerZ + house.depth * 0.5f + safeRadius;
+        // 屋頂四周各外伸 0.18，碰撞外框同步包含這段外伸，
+        // 因此玩家不會穿過看得見的屋簷或牆體。
+        constexpr float roofOverhang = 0.18f;
+        const float minX = house.centerX - house.width * 0.5f - roofOverhang - safeRadius;
+        const float maxX = house.centerX + house.width * 0.5f + roofOverhang + safeRadius;
+        const float minZ = house.centerZ - house.depth * 0.5f - roofOverhang - safeRadius;
+        const float maxZ = house.centerZ + house.depth * 0.5f + roofOverhang + safeRadius;
         if (worldX < minX || worldX > maxX || worldZ < minZ || worldZ > maxZ) continue;
 
         // 同一 footprint 的最小穿透軸推出；外牆邊界與渲染外框完全一致。
