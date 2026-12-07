@@ -61,14 +61,16 @@ void NativeSky::render(SDL_Renderer* renderer, int width, int height, int horizo
     const int groundStart = static_cast<int>(height * 0.5f -
                                              projectionForGround * std::tan(pitch));
     const int skyBottom = std::clamp(std::max(horizon, groundStart), 0, height);
-    const float skyHeight = static_cast<float>(std::max(1, skyBottom));
+    // 背景梯度先填滿整個畫面；3D 地面會在其有效投影區域上覆蓋它。
+    // 這避免極端俯角移除 2D 地板補底後露出黑色清除色。
+    const float skyHeight = static_cast<float>(std::max(1, height));
     // 世界時間以較慢速度推進，避免太陽在測試時快速橫越天空。
     const float solarAngle = std::fmod(worldTime * 0.018f + 1.10f, 2.0f * Pi);
     const float sunElevation = std::sin(solarAngle);
     const float daylight = std::clamp(0.5f + 0.5f * sunElevation, 0.06f, 1.0f);
     const float sunset = std::clamp(1.0f - std::abs(sunElevation) * 3.2f, 0.0f, 1.0f) * daylight;
 
-    for (int y = 0; y < skyBottom; ++y) {
+    for (int y = 0; y < height; ++y) {
         const float t = static_cast<float>(y) / skyHeight;
         const float horizonBlend = std::pow(t, 1.55f);
         setColor(renderer,

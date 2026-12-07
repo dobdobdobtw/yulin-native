@@ -68,17 +68,10 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     constexpr float maxSlope = 2.40f;
     constexpr float cameraNearClip = 0.08f;
 
-    // 先填滿地面應有的畫面區域；投影格網在極端俯視角下若有
-    // sub-pixel 間隙，不會露出 SDL 清除色形成黑色碎塊。
-    SDL_SetRenderDrawColor(renderer, 68, 103, 52, 255);
+    // 不再用 SDL_RenderCopy 把地面 BMP 拉伸成 2D 補底。
+    // 極端俯角時這會與真正的 3D 地面投影形成第二層地板和水平接縫；
+    // 未被格網覆蓋的區域由天空背景填充，地面只由下方的 3D 格網繪製。
     (void)horizon;
-    const int groundStart = std::clamp(
-        static_cast<int>(height * 0.5f - projection * std::tan(pitch)), 0, height);
-    SDL_Rect groundBase{0, groundStart, width, height - groundStart};
-    SDL_RenderFillRect(renderer, &groundBase);
-    // 視錐最外側可能沒有落在有限格網內，使用同一張平鋪地面材質
-    // 填滿裁剪區，而不是露出綠色底色形成梯形破圖。
-    SDL_RenderCopy(renderer, texture_, nullptr, &groundBase);
 
     std::vector<SDL_Vertex> vertices;
     std::vector<int> indices;
@@ -143,6 +136,7 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
             indices.insert(indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
         }
     }
+    if (vertices.empty() || indices.empty()) return;
     SDL_RenderGeometry(renderer, texture_, vertices.data(), static_cast<int>(vertices.size()),
                        indices.data(), static_cast<int>(indices.size()));
 }
