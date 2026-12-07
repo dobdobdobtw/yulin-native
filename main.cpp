@@ -488,70 +488,10 @@ private:
                              animationMode, npc.animationTime + static_cast<float>(npc.brainSeed % 31u) * 0.13f);
             (void)bodyLeft;
             (void)headSize;
-            fill({sx - size / 4, topY - 5, std::max(7, size / 2), 4}, 25, 25, 25, 230);
-            fill({sx - size / 4, topY - 5, std::max(1, size * npc.hp / 200), 4}, 210, 65, 55, 245);
-
-            // 近距離 NPC 顯示自己的中文 AI 思考，不顯示內部編碼。
-            if (distance < 9.0f && size >= 18) {
-                int dialogueIndex = 5;
-                if (npc.energy < 0.25f) dialogueIndex = 2;
-                else if (npc.kind == NpcKind::Rebel) dialogueIndex = 6;
-                else if (seekingEmperor) dialogueIndex = 1;
-                else if (npc.kind == NpcKind::Guard) dialogueIndex = 0;
-                else if (npc.kind == NpcKind::Official) dialogueIndex = 4;
-                else if (npc.mood < 45) dialogueIndex = 3;
-                const int bubbleW = 220;
-                const int bubbleH = 38;
-                const int bubbleX = sx + size / 3;
-                const int bubbleY = std::max(18, topY - bubbleH - 12);
-                fill({bubbleX, bubbleY, bubbleW, bubbleH}, 248, 244, 224, 235);
-                fill({bubbleX - 5, bubbleY + bubbleH - 3, 8, 7}, 248, 244, 224, 235);
-                dialogue_.render(renderer_, dialogueIndex, bubbleX, bubbleY);
-            }
         }
 
-        // 第一人稱準星、皇帝龍袍與雙袖。原遊戲在第一人稱會隱藏頭部，只保留身體、手臂與武器。
-        const int bodyBob = jumpTimer_ > 0 ? static_cast<int>(std::sin((0.48f - jumpTimer_) * 13.0f) * 24.0f) : 0;
-        auto thickLine = [&](int x1, int y1, int x2, int y2, int thickness, Uint8 r, Uint8 g, Uint8 b) {
-            color(r, g, b, 255);
-            for (int i = -thickness / 2; i <= thickness / 2; ++i) SDL_RenderDrawLine(renderer_, x1 + i, y1, x2 + i, y2);
-        };
-        for (int band = 0; band < 120; band += 4) {
-            const int y = height - 8 - bodyBob - band;
-            const int half = 34 + band / 3;
-            fill({width / 2 - half, y, half * 2, 5}, band < 18 ? 143 : 205, band < 18 ? 25 : 151, 42);
-        }
-        thickLine(width / 2 - 40, height - 115 - bodyBob, width / 2 - 132, height - 24 - bodyBob, 22, 180, 122, 39);
-        thickLine(width / 2 + 40, height - 115 - bodyBob, width / 2 + 132, height - 24 - bodyBob, 22, 180, 122, 39);
-        fill({width / 2 - 151, height - 35 - bodyBob, 36, 28}, 230, 190, 148);
-        fill({width / 2 + 115, height - 35 - bodyBob, 36, 28}, 230, 190, 148);
-        fill({width / 2 - 67, height - 102 - bodyBob, 134, 13}, 118, 24, 28);
-        color(236, 194, 73, 255);
-        SDL_RenderDrawLine(renderer_, width / 2, height - 100 - bodyBob, width / 2, height - 10 - bodyBob);
-
-        // 天子劍，拔劍／揮劍狀態會直接反映在畫面上。
-        color(230, 220, 175, 210);
-        SDL_RenderDrawLine(renderer_, width / 2 - 8, horizon, width / 2 + 8, horizon);
-        SDL_RenderDrawLine(renderer_, width / 2, horizon - 8, width / 2, horizon + 8);
-        if (swordDrawn_) {
-            const int swing = slashTimer_ > 0 ? static_cast<int>(std::sin(slashTimer_ * 25.0f) * 90.0f) : 0;
-            color(238, 220, 155, 230);
-            SDL_RenderDrawLine(renderer_, width - 160 + swing, height - 44 - bodyBob, width - 38, height - 205 - bodyBob);
-            color(116, 70, 35, 255);
-            SDL_RenderDrawLine(renderer_, width - 174 + swing, height - 34 - bodyBob, width - 145 + swing, height - 65 - bodyBob);
-        }
-        renderCourtHud(width, height);
-        fill({24, 24, 260, 34}, 12, 20, 32, 205);
-        fill({24, 24, 8, 8}, 246, 205, 78);
-        fill({40, 24, std::max(2, stability_ * 230 / 100), 8}, 66, 160, 104);
-        fill({24, height - 44, width - 48, 24}, 12, 20, 32, 220);
-        color(110, 145, 160, 255);
-        SDL_Rect noticeRect{24, height - 44, width - 48, 24};
-        SDL_RenderDrawRect(renderer_, &noticeRect);
-        const Uint8* keyboard = SDL_GetKeyboardState(nullptr);
-        const std::string input = "W" + std::to_string(moveW_ || keyboard[SDL_SCANCODE_W]) + " A" + std::to_string(moveA_ || keyboard[SDL_SCANCODE_A]) + " S" + std::to_string(moveS_ || keyboard[SDL_SCANCODE_S]) + " D" + std::to_string(moveD_ || keyboard[SDL_SCANCODE_D]);
-        const auto currentZone = city_.zoneAt({static_cast<int>(std::round(worldX_)), static_cast<int>(std::round(worldY_))});
-        SDL_SetWindowTitle(window_, ("御臨天下 | " + std::string(city_.zoneName(currentZone)) + " | 第一人稱皇城 | 位置 " + std::to_string(worldX_).substr(0, 5) + "," + std::to_string(worldY_).substr(0, 5) + " | 輸入 " + input + " | " + simulation_.summary() + " | 禁軍 " + std::to_string(crowd_.livingGuards()) + " | 流寇 " + std::to_string(crowd_.livingHostiles()) + " | " + notice_).c_str());
+        // 第一人稱保持純 3D 畫面：不繪製準星、手臂、武器、血條、泡泡或 HUD。
+        SDL_SetWindowTitle(window_, "御臨天下 | C++ 原生 3D 第一人稱");
         SDL_RenderPresent(renderer_);
     }
 };
