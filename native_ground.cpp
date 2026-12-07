@@ -5,12 +5,6 @@
 #include <vector>
 
 namespace yulin {
-namespace {
-float terrainHeight(float x, float y) {
-    return 0.08f * std::sin(x * 0.47f) * std::cos(y * 0.39f)
-         + 0.035f * std::sin((x + y) * 1.7f);
-}
-}
 
 NativeGround::~NativeGround() { shutdown(); }
 
@@ -41,10 +35,9 @@ void NativeGround::shutdown() {
 void NativeGround::render(SDL_Renderer* renderer, int width, int height, int horizon,
                           float worldX, float worldY, float yaw, float fov) const {
     if (!renderer || !texture_ || width <= 0 || height <= 0) return;
-    const float forwardX = std::sin(yaw);
-    const float forwardY = -std::cos(yaw);
-    const float rightX = std::cos(yaw);
-    const float rightY = std::sin(yaw);
+    (void)worldX;
+    (void)worldY;
+    (void)yaw;
     const float projection = static_cast<float>(height) * 0.46f;
     const float cameraHeight = 1.75f;
     constexpr int rows = 36;
@@ -77,21 +70,13 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
             const float side1 = (static_cast<float>(column + 1) / columns - 0.5f) * 2.0f;
             const float lateral0 = side0 * depth0 * maxSlope;
             const float lateral1 = side1 * depth1 * maxSlope;
-            const float wx[4] = {
-                worldX + forwardX * depth0 + rightX * lateral0,
-                worldX + forwardX * depth0 + rightX * lateral1,
-                worldX + forwardX * depth1 + rightX * lateral1,
-                worldX + forwardX * depth1 + rightX * lateral0};
-            const float wy[4] = {
-                worldY + forwardY * depth0 + rightY * lateral0,
-                worldY + forwardY * depth0 + rightY * lateral1,
-                worldY + forwardY * depth1 + rightY * lateral1,
-                worldY + forwardY * depth1 + rightY * lateral0};
             const float depth[4] = {depth0, depth0, depth1, depth1};
             const float lateral[4] = {lateral0, lateral1, lateral1, lateral0};
             const int base = static_cast<int>(vertices.size());
             for (int i = 0; i < 4; ++i) {
-                const float h = terrainHeight(wx[i], wy[i]);
+                // 地面採用連續的世界座標平面；不再把每個獨立格的高度
+                // 擾動投影成不共面的三角形，避免俯視時產生綠色裂縫／突塊。
+                constexpr float h = 0.0f;
                 const float screenX = width * 0.5f + lateral[i] / depth[i] / std::tan(fov * 0.5f) * width * 0.5f;
                 const float screenY = horizon + projection * (cameraHeight - h) / depth[i];
                 SDL_Vertex vertex{};

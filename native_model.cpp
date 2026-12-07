@@ -219,11 +219,11 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
                 localY += std::sin(phase * 0.45f) * 0.018f;
                 if (normalizedY > 0.72f) localZ += 0.025f;
             }
-            // 模型的臉部基準朝向與世界移動向量相差 180 度；facingYaw
-            // 使用 (sin(yaw), -cos(yaw))，在此補上正面校正，讓臉、胸口
-            // 與實際行進方向一致。
+            // GLB 根節點將人物正面轉換到 native local +X；facingYaw
+            // 使用 (sin(yaw), -cos(yaw))。local +X 經此旋轉後，
+            // 正好與 NPC 的世界移動向量一致，避免臉部朝側面或背面。
             constexpr float Pi = 3.1415926535f;
-            const float correctedYaw = -modelYaw + Pi;
+            const float correctedYaw = Pi * 0.5f - modelYaw;
             const float rotatedX = localX * std::cos(correctedYaw) + localZ * std::sin(correctedYaw);
             const float rotatedZ = -localX * std::sin(correctedYaw) + localZ * std::cos(correctedYaw);
             const float orientedDepth = depth + rotatedX * forwardX + rotatedZ * forwardY;
