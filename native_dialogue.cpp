@@ -12,7 +12,7 @@ bool NativeDialogue::load(SDL_Renderer* renderer) {
     if (!renderer) return false;
     bool complete = true;
     for (int i = 0; i < static_cast<int>(textures_.size()); ++i) {
-        const std::string path = "assets/dialogue_" + std::to_string(i) + ".bmp";
+        const std::string path = "assets/dialogue/dialogue_" + std::to_string(i) + ".bmp";
         SDL_Surface* surface = SDL_LoadBMP(path.c_str());
         if (!surface) { complete = false; continue; }
         textures_[i] = SDL_CreateTextureFromSurface(renderer, surface);

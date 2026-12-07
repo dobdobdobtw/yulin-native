@@ -142,12 +142,24 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             float localZ = v.z * modelScale;
             const float normalizedY = (v.y - minY_) / (maxY_ - minY_);
             const float phase = timeSeconds * (animationMode == 2 ? 5.5f : 2.4f);
+            // 生成模型的基礎姿勢是展臂 T-pose；先把雙臂收成自然下垂，
+            // 再疊加思考／行走動作，避免 NPC 永遠像展示模型一樣張開雙手。
+            if (normalizedY > 0.43f && normalizedY < 0.76f && std::abs(localX) > 0.11f) {
+                const float side = localX < 0.0f ? -1.0f : 1.0f;
+                const float outer = std::abs(localX) - 0.11f;
+                localX = side * (0.11f + outer * 0.28f);
+                localY -= outer * 0.70f;
+                if (animationMode == 2) localZ += std::sin(phase + side * 1.2f) * 0.045f;
+            }
             if (animationMode == 1 && normalizedY > 0.38f && normalizedY < 0.78f && localX > 0.08f) {
                 localY += 0.10f + std::sin(phase) * 0.035f;
                 localZ += 0.08f + std::cos(phase) * 0.025f;
             } else if (animationMode == 2) {
                 localY += std::sin(phase) * 0.045f;
                 localZ += std::cos(phase) * 0.035f;
+                if (normalizedY < 0.43f && std::abs(localX) > 0.035f) {
+                    localZ += std::sin(phase + (localX < 0.0f ? 3.1415926f : 0.0f)) * 0.075f;
+                }
             } else if (animationMode == 3) {
                 localY += std::sin(phase * 0.45f) * 0.018f;
                 if (normalizedY > 0.72f) localZ += 0.025f;
