@@ -80,6 +80,7 @@ public:
         // 才允許回到舊 SDL2 fallback，避免遊戲本體又顯示程序化原建築。
         const char* pbrEnvironment = std::getenv("YULIN_PBR_BUILDING");
         pbrMode_ = !pbrEnvironment || std::string(pbrEnvironment) != "0";
+        pbrRequired_ = pbrMode_;
         auto createWindow = [&](Uint32 flags) {
             return SDL_CreateWindow("御臨天下 | C++ SDL2 Native Engine", SDL_WINDOWPOS_CENTERED,
                                     SDL_WINDOWPOS_CENTERED, 1280, 720, flags);
@@ -93,12 +94,18 @@ public:
             glContext_ = window_ ? SDL_GL_CreateContext(window_) : nullptr;
             if (!window_ || !glContext_ || !pbr_.init(window_) ||
                 !pbr_.loadGlb("assets/ancient_realistic_building.glb")) {
-                std::cerr << "PBR mode unavailable; falling back to SDL_Renderer: " << SDL_GetError() << '\n';
+                std::cerr << "Native GLB building initialization failed: " << SDL_GetError() << '\n';
                 pbr_.shutdown();
                 if (glContext_) { SDL_GL_DeleteContext(glContext_); }
                 glContext_ = nullptr;
                 if (window_) { SDL_DestroyWindow(window_); }
                 window_ = nullptr;
+                if (pbrRequired_) {
+                    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "御臨天下",
+                                             "原生 GLB 建築初始化失敗，已停止啟動；不再退回舊建築。",
+                                             nullptr);
+                    return false;
+                }
                 pbrMode_ = false;
             }
         }
@@ -209,6 +216,7 @@ private:
     SDL_Renderer* renderer_{nullptr};
     SDL_GLContext glContext_{nullptr};
     bool pbrMode_{false};
+    bool pbrRequired_{false};
     NativePbrRenderer pbr_;
     Vec2 emperor_{15, 7};
     int day_{1};
