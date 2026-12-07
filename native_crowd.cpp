@@ -46,6 +46,8 @@ void NativeCrowd::tick(float dt, CityCell emperorCell, const NativeCity& city) {
     (void)city;
     for (auto& npc : npcs_) {
         if (!npc.alive) continue;
+        const float previousX = npc.worldX;
+        const float previousZ = npc.worldZ;
         npc.thinkClock -= dt;
         npc.energy = std::min(1.0f, npc.energy + dt * 0.018f);
         if (npc.thinkClock <= 0.0f) {
@@ -70,13 +72,19 @@ void NativeCrowd::tick(float dt, CityCell emperorCell, const NativeCity& city) {
         if (npc.walking) {
             // 原本速度對第一人稱視角像快轉，改為較自然的步行速度。
             const float speed = npc.kind == NpcKind::Guard ? 0.42f : 0.30f;
-            npc.facingYaw = std::atan2(dx, -dz);
             const float step = std::min(distanceToGoal, speed * std::max(0.0f, dt));
             npc.worldX += dx / distanceToGoal * step;
             npc.worldZ += dz / distanceToGoal * step;
             npc.animationTime += std::max(0.0f, dt) * (npc.kind == NpcKind::Guard ? 2.1f : 1.8f);
         } else {
             npc.animationTime += std::max(0.0f, dt) * 0.9f;
+        }
+        // 朝向以本幀真正發生的位移為準，而不是以 AI 仍在思考中的 goal 為準。
+        // 這可排除換目標、到達目標邊界與碰撞修正時「身體朝一邊、腳往另一邊」的情況。
+        const float actualMoveX = npc.worldX - previousX;
+        const float actualMoveZ = npc.worldZ - previousZ;
+        if (actualMoveX * actualMoveX + actualMoveZ * actualMoveZ > 0.000001f) {
+            npc.facingYaw = std::atan2(actualMoveX, -actualMoveZ);
         }
         npc.position.x = std::clamp(static_cast<int>(std::lround(npc.worldX)), 1, NativeCity::Width - 2);
         npc.position.z = std::clamp(static_cast<int>(std::lround(npc.worldZ)), 1, NativeCity::Height - 2);
@@ -96,6 +104,8 @@ void NativeCrowd::pushAsideByPlayer(float playerX, float playerZ, float moveX, f
         if (distanceSquared >= safeRadius * safeRadius) continue;
 
         const float distanceValue = std::sqrt(distanceSquared);
+        const float previousX = npc.worldX;
+        const float previousZ = npc.worldZ;
         if (distanceValue > 0.0001f) {
             directionX = moveLength > 0.0001f ? directionX : dx / distanceValue;
             directionZ = moveLength > 0.0001f ? directionZ : dz / distanceValue;
@@ -105,6 +115,11 @@ void NativeCrowd::pushAsideByPlayer(float playerX, float playerZ, float moveX, f
                                 static_cast<float>(NativeCity::Width - 2) - 0.2f);
         npc.worldZ = std::clamp(npc.worldZ + directionZ * push, 1.2f,
                                 static_cast<float>(NativeCity::Height - 2) - 0.2f);
+        const float actualPushX = npc.worldX - previousX;
+        const float actualPushZ = npc.worldZ - previousZ;
+        if (actualPushX * actualPushX + actualPushZ * actualPushZ > 0.000001f) {
+            npc.facingYaw = std::atan2(actualPushX, -actualPushZ);
+        }
         npc.position.x = std::clamp(static_cast<int>(std::lround(npc.worldX)), 1, NativeCity::Width - 2);
         npc.position.z = std::clamp(static_cast<int>(std::lround(npc.worldZ)), 1, NativeCity::Height - 2);
     }
