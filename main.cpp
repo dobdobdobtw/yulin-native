@@ -283,6 +283,47 @@ private:
     void color(Uint8 r, Uint8 g, Uint8 b, Uint8 a = 255) { SDL_SetRenderDrawColor(renderer_, r, g, b, a); }
     void fill(SDL_Rect rect, Uint8 r, Uint8 g, Uint8 b, Uint8 a = 255) { color(r, g, b, a); SDL_RenderFillRect(renderer_, &rect); }
 
+    void renderGreenWorldFloor(int width, int height, int horizon) {
+        const int floorTop = std::clamp(horizon, 0, height - 1);
+        const int floorHeight = std::max(1, height - floorTop);
+        // 遠處偏青、近處偏亮的草地漸層，取代原本沒有地形感的單色地面。
+        for (int y = floorTop; y < height; ++y) {
+            const float depth = static_cast<float>(y - floorTop) / static_cast<float>(floorHeight);
+            const Uint8 red = static_cast<Uint8>(25.0f + depth * 18.0f);
+            const Uint8 green = static_cast<Uint8>(82.0f + depth * 62.0f);
+            const Uint8 blue = static_cast<Uint8>(38.0f + depth * 20.0f);
+            color(red, green, blue);
+            SDL_RenderDrawLine(renderer_, 0, y, width, y);
+        }
+
+        // 大地圖式透視格線：遠處密集、近處拉開，讓地面具有道路／地塊尺度感。
+        const int vanishingX = width / 2;
+        const int span = width * 2;
+        for (int i = -12; i <= 12; ++i) {
+            const int bottomX = vanishingX + i * 150;
+            color(91, 151, 76, 72);
+            SDL_RenderDrawLine(renderer_, vanishingX, floorTop, bottomX, height);
+        }
+        for (int row = 1; row <= 13; ++row) {
+            const float t = static_cast<float>(row) / 13.0f;
+            const float perspective = t * t;
+            const int y = floorTop + static_cast<int>(perspective * floorHeight);
+            color(83, 143, 70, static_cast<Uint8>(38 + row * 3));
+            SDL_RenderDrawLine(renderer_, 0, y, width, y);
+        }
+
+        // 草地色塊與田野斑紋，固定座標避免每幀閃爍。
+        for (int patch = 0; patch < 34; ++patch) {
+            const int x = (patch * 173 + 47) % width;
+            const int y = floorTop + 20 + ((patch * 97 + 31) % std::max(1, floorHeight - 20));
+            const int size = 3 + (patch % 4);
+            color(static_cast<Uint8>(54 + patch % 3 * 9), static_cast<Uint8>(112 + patch % 4 * 7), 52, 95);
+            SDL_RenderDrawLine(renderer_, x - size, y, x + size, y - 2);
+            SDL_RenderDrawPoint(renderer_, x + size / 2, y + 3);
+        }
+        (void)span;
+    }
+
     void renderCourtHud(int width, int height) {
         const auto& state = simulation_.state();
         const int panelW = 274;
@@ -323,7 +364,7 @@ private:
         const int horizon = height / 2 - static_cast<int>(pitch_ * height * 0.34f);
         color(13, 22, 39); SDL_RenderClear(renderer_);
         fill({0, 0, width, horizon}, 20, 34, 60);
-        fill({0, horizon, width, height}, 36, 45, 40);
+        renderGreenWorldFloor(width, height, horizon);
 
         // 軟體 ray-casting：每條垂直光線都依城牆距離縮放，形成可旋轉的第一人稱城池。
         for (int x = 0; x < width; x += 2) {
