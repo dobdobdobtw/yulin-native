@@ -15,7 +15,8 @@ struct Projected {
 };
 
 bool project(const Point3& point, int width, int height, int horizon,
-             float cameraX, float cameraZ, float yaw, float fov, Projected& out) {
+             float cameraX, float cameraZ, float yaw, float pitch, float fov, Projected& out) {
+    (void)horizon;
     const float forwardX = std::sin(yaw);
     const float forwardZ = -std::cos(yaw);
     const float rightX = std::cos(yaw);
@@ -23,22 +24,27 @@ bool project(const Point3& point, int width, int height, int horizon,
     const float dx = point.x - cameraX;
     const float dz = point.z - cameraZ;
     const float depth = dx * forwardX + dz * forwardZ;
-    if (depth <= 0.18f) return false;
+    const float pitchCos = std::cos(pitch);
+    const float pitchSin = std::sin(pitch);
+    const float viewDepth = depth * pitchCos + (1.75f - point.y) * pitchSin;
+    constexpr float cameraNearClip = 0.12f;
+    if (depth <= 0.18f || viewDepth <= cameraNearClip) return false;
     const float lateral = dx * rightX + dz * rightZ;
     const float projection = static_cast<float>(height) * 0.44f;
-    out.depth = depth;
-    out.position.x = width * 0.5f + lateral / depth / std::tan(fov * 0.5f) * width * 0.5f;
-    out.position.y = horizon + projection * (1.75f - point.y) / depth;
+    const float viewVertical = depth * pitchSin - (1.75f - point.y) * pitchCos;
+    out.depth = viewDepth;
+    out.position.x = width * 0.5f + lateral / viewDepth / std::tan(fov * 0.5f) * width * 0.5f;
+    out.position.y = height * 0.5f - projection * viewVertical / viewDepth;
     return true;
 }
 
 void drawQuad(SDL_Renderer* renderer, const std::array<Point3, 4>& points,
               SDL_Color color, int width, int height, int horizon,
-              float cameraX, float cameraZ, float yaw, float fov) {
+              float cameraX, float cameraZ, float yaw, float pitch, float fov) {
     SDL_Vertex vertices[4]{};
     for (int i = 0; i < 4; ++i) {
         Projected projected;
-        if (!project(points[i], width, height, horizon, cameraX, cameraZ, yaw, fov, projected)) return;
+        if (!project(points[i], width, height, horizon, cameraX, cameraZ, yaw, pitch, fov, projected)) return;
         vertices[i].position = projected.position;
         vertices[i].color = color;
         vertices[i].tex_coord = {0.0f, 0.0f};
@@ -67,7 +73,7 @@ NativeHouses::NativeHouses()
 {}
 
 void NativeHouses::render(SDL_Renderer* renderer, int width, int height, int horizon,
-                          float cameraX, float cameraZ, float yaw, float fov) const {
+                          float cameraX, float cameraZ, float yaw, float pitch, float fov) const {
     if (!renderer) return;
     const SDL_Color wall{177, 126, 82, 255};
     const SDL_Color plaster{203, 161, 111, 255};
@@ -88,13 +94,13 @@ void NativeHouses::render(SDL_Renderer* renderer, int width, int height, int hor
 
         // 立體外牆：四面分開著色，讓房屋不再是平面色塊。
         drawQuad(renderer, {{{x0, z0, y0}, {x1, z0, y0}, {x1, z0, y1}, {x0, z0, y1}}}, plaster,
-                 width, height, horizon, cameraX, cameraZ, yaw, fov);
+                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
         drawQuad(renderer, {{{x1, z1, y0}, {x0, z1, y0}, {x0, z1, y1}, {x1, z1, y1}}}, shade(wall, 0.82f),
-                 width, height, horizon, cameraX, cameraZ, yaw, fov);
+                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
         drawQuad(renderer, {{{x0, z1, y0}, {x0, z0, y0}, {x0, z0, y1}, {x0, z1, y1}}}, shade(wall, 0.90f),
-                 width, height, horizon, cameraX, cameraZ, yaw, fov);
+                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
         drawQuad(renderer, {{{x1, z0, y0}, {x1, z1, y0}, {x1, z1, y1}, {x1, z0, y1}}}, shade(wall, 0.72f),
-                 width, height, horizon, cameraX, cameraZ, yaw, fov);
+                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
 
         // 前牆門與兩扇窗，使用略微外移的面避免與牆面閃爍。
         const float front = z0 - 0.012f;
@@ -103,22 +109,22 @@ void NativeHouses::render(SDL_Renderer* renderer, int width, int height, int hor
                              {house.centerX + doorW * 0.5f, front, 0.0f},
                              {house.centerX + doorW * 0.5f, front, 2.05f},
                              {house.centerX - doorW * 0.5f, front, 2.05f}}}, wood,
-                 width, height, horizon, cameraX, cameraZ, yaw, fov);
+                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
         for (float windowX : {x0 + 1.05f, x1 - 1.05f}) {
             drawQuad(renderer, {{{windowX - 0.48f, front - 0.014f, 1.05f},
                                  {windowX + 0.48f, front - 0.014f, 1.05f},
                                  {windowX + 0.48f, front - 0.014f, 1.95f},
                                  {windowX - 0.48f, front - 0.014f, 1.95f}}}, window,
-                     width, height, horizon, cameraX, cameraZ, yaw, fov);
+                     width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
         }
 
         // 雙坡瓦頂：屋脊與牆體共用同一個 footprint，投影後可看見立體屋簷。
         drawQuad(renderer, {{{x0 - 0.18f, z0 - 0.18f, y1}, {x1 + 0.18f, z0 - 0.18f, y1},
                              {x1 + 0.18f, ridgeZ, roofY}, {x0 - 0.18f, ridgeZ, roofY}}}, roofLight,
-                 width, height, horizon, cameraX, cameraZ, yaw, fov);
+                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
         drawQuad(renderer, {{{x1 + 0.18f, z1 + 0.18f, y1}, {x0 - 0.18f, z1 + 0.18f, y1},
                              {x0 - 0.18f, ridgeZ, roofY}, {x1 + 0.18f, ridgeZ, roofY}}}, roof,
-                 width, height, horizon, cameraX, cameraZ, yaw, fov);
+                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
     }
 }
 

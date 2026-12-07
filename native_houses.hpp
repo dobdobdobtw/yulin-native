@@ -21,7 +21,7 @@ public:
 
     // 模型與碰撞共用 HouseDefinition，因此外牆外框就是碰撞外框。
     void render(SDL_Renderer* renderer, int width, int height, int horizon,
-                float cameraX, float cameraZ, float yaw, float fov) const;
+                float cameraX, float cameraZ, float yaw, float pitch, float fov) const;
     void resolvePlayerCollision(float& worldX, float& worldZ, float radius = 0.32f) const;
 
 private:

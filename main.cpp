@@ -432,7 +432,7 @@ private:
         // 地面是以世界座標建立的 3D 格網，不再把整張 BMP 當成固定 2D 背景。
         // 皇帝移動與轉身時，深度、透視、地形起伏和材質 UV 都會正確更新。
         ground_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, pitch_, fov);
-        houses_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, fov);
+        houses_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, pitch_, fov);
 
         // 300 名 NPC 的 AI 全部保留，但完整材質模型只交給最近的一批角色。
         // SDL2 原生渲染器是單執行緒提交；若 300 人同時展開 4,851 面，
