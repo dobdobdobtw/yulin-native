@@ -82,7 +82,7 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     // 即使有 bridge 仍可能留下天空細縫。此時整個可見視口本來就應是
     // 地面，先用同一張地面材質連續覆蓋，再由下方真正的 3D 格網疊回
     // 世界座標透視；這是極端角度的裁剪保護，不是第二張地板材質。
-    if (std::abs(pitch) > 1.0f) {
+    if (std::abs(pitch) > 0.20f) {
         SDL_Rect fullViewport{0, 0, width, height};
         SDL_RenderCopy(renderer, texture_, nullptr, &fullViewport);
     }
