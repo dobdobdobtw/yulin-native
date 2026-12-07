@@ -17,21 +17,6 @@
 namespace yulin {
 
 struct Vec2 { int x{}; int y{}; };
-static int manhattan(Vec2 a, Vec2 b) { return std::abs(a.x - b.x) + std::abs(a.y - b.y); }
-
-struct Npc {
-    std::string name;
-    std::string title;
-    char glyph{'C'};
-    Vec2 pos;
-    Vec2 home;
-    int hp{100};
-    int mood{60};
-    bool guard{false};
-    bool rebel{false};
-    bool alive{true};
-    int thinkTimer{0};
-};
 
 class NativeGame {
 public:
@@ -41,16 +26,6 @@ public:
 
     NativeGame() : rng_(1337) {
         simulation_.reset(20261203);
-        npcs_ = {
-            {"玄武", "禁軍校尉", 'G', {6, 4}, {6, 4}, 100, 72, true},
-            {"青雲", "禁軍巡尉", 'G', {24, 10}, {24, 10}, 100, 65, true},
-            {"沈相", "首輔大臣", 'O', {15, 4}, {15, 4}, 100, 55},
-            {"蘇掌櫃", "東市商人", 'C', {24, 4}, {24, 4}, 100, 67},
-            {"林阿福", "城中百姓", 'C', {7, 10}, {7, 10}, 100, 50},
-            {"韓太醫", "太醫令", 'O', {19, 10}, {19, 10}, 100, 78},
-            {"趙小乙", "城門守卒", 'G', {2, 7}, {2, 7}, 100, 58, true},
-            {"黑風", "流寇頭目", 'R', {28, 7}, {28, 7}, 100, 30, false, true},
-        };
     }
 
     ~NativeGame() { shutdown(); }
@@ -149,7 +124,6 @@ private:
     bool moveA_{false};
     bool moveS_{false};
     bool moveD_{false};
-    std::vector<Npc> npcs_;
     std::mt19937 rng_;
     NativeCity city_;
     NativeCrowd crowd_;
@@ -165,13 +139,8 @@ private:
 
     bool inside(Vec2 p) const { return city_.isInside({p.x, p.y}); }
     bool building(Vec2 p) const { return city_.isBlocked({p.x, p.y}); }
-    Npc* nearestNpc(int maxDistance = 6) {
-        Npc* best = nullptr; int bestDistance = maxDistance + 1;
-        for (auto& npc : npcs_) if (npc.alive) {
-            const int distance = manhattan(emperor_, npc.pos);
-            if (distance < bestDistance) { bestDistance = distance; best = &npc; }
-        }
-        return best;
+    NativeNpc* nearestNpc(int maxDistance = 6) {
+        return crowd_.nearest({emperor_.x, emperor_.y}, maxDistance);
     }
 
     void handleKey(SDL_Keycode key, bool& running) {
@@ -253,39 +222,23 @@ private:
     }
 
     void talk() {
-        Npc* npc = nearestNpc(3);
+        NativeNpc* npc = nearestNpc(3);
         if (!npc) { notice_ = "附近沒有可交談的人。"; return; }
         npc->mood = std::min(100, npc->mood + 8);
         notice_ = npc->name + npc->title + "跪拜：陛下萬安！";
     }
 
     void order() {
-        Npc* npc = nearestNpc();
-        if (!npc) { notice_ = "附近沒有能接旨的臣民。"; return; }
-        npc->mood = std::min(100, npc->mood + 4);
-        if (npc->guard) {
-            npc->pos = {std::clamp(emperor_.x + 2, 1, W - 2), emperor_.y};
-            notice_ = "奉旨！" + npc->name + "率禁軍前往指定位置巡防。";
-        } else {
-            npc->pos = npc->home;
-            notice_ = npc->name + "領旨，返回職守處理政務。";
-        }
+        crowd_.orderNearest({emperor_.x, emperor_.y}, notice_);
     }
 
     void raid() {
-        auto rebelIt = std::find_if(npcs_.begin(), npcs_.end(), [](const Npc& n) { return n.rebel && n.alive; });
-        auto guardIt = std::find_if(npcs_.begin(), npcs_.end(), [](const Npc& n) { return n.guard && n.alive; });
-        if (rebelIt == npcs_.end()) { notice_ = "城內已無流寇，京城安定。"; return; }
-        if (guardIt == npcs_.end()) { notice_ = "沒有可調動的禁軍。"; return; }
-        rebelIt->hp -= 45; guardIt->hp -= 12;
-        if (rebelIt->hp <= 0) {
-            rebelIt->alive = false; stability_ = std::min(100, stability_ + 8);
-            notice_ = "禁軍擒獲流寇頭目，京城安定提升！";
-        } else notice_ = "交鋒激烈，流寇仍在負隅頑抗。";
+        crowd_.raid(notice_);
+        if (notice_.find("安定提升") != std::string::npos) stability_ = std::min(100, stability_ + 8);
     }
 
     void interact() {
-        Npc* npc = nearestNpc(3);
+        NativeNpc* npc = nearestNpc(3);
         if (!npc) { notice_ = "皇帝面前空無一人。"; return; }
         stability_ = std::min(100, stability_ + 2);
         notice_ = npc->name + "稟報：百姓盼望陛下親自巡視城門。";
@@ -324,17 +277,6 @@ private:
         stability_ = simulation_.state().morale;
         crowd_.tick(0.22f, {static_cast<int>(std::round(worldX_)), static_cast<int>(std::round(worldY_))}, city_);
         ++turn_; if (turn_ % 80 == 0) ++day_;
-        for (auto& npc : npcs_) {
-            if (!npc.alive || npc.rebel || npc.thinkTimer-- > 0) continue;
-            npc.thinkTimer = 4 + static_cast<int>(rng_() % 8);
-            if (manhattan(npc.pos, npc.home) > 0) {
-                if (npc.pos.x < npc.home.x) ++npc.pos.x; else if (npc.pos.x > npc.home.x) --npc.pos.x;
-                if (npc.pos.y < npc.home.y) ++npc.pos.y; else if (npc.pos.y > npc.home.y) --npc.pos.y;
-            } else if ((rng_() % 5) == 0) {
-                Vec2 next{npc.pos.x + static_cast<int>(rng_() % 3) - 1, npc.pos.y + static_cast<int>(rng_() % 3) - 1};
-                if (inside(next) && !building(next)) npc.pos = next;
-            }
-        }
     }
 
     SDL_Rect cellRect(Vec2 p) const { return {48 + p.x * Cell, 118 + p.y * Cell, Cell, Cell}; }
@@ -399,19 +341,32 @@ private:
             const float corrected = std::max(0.08f, distance * std::cos(camera));
             const int wallHeight = std::min(height, static_cast<int>(height * 0.92f / corrected));
             const int top = horizon - wallHeight / 2;
-            const Uint8 shade = static_cast<Uint8>(std::clamp(155.0f - corrected * 5.0f, 42.0f, 150.0f));
-            color(shade, static_cast<Uint8>(shade * 0.67f), static_cast<Uint8>(shade * 0.42f));
+            const CityZone zone = city_.zoneAt({hit.x, hit.y});
+            const float distanceShade = std::clamp(1.0f - corrected / 34.0f, 0.38f, 1.0f);
+            Uint8 baseR = 108, baseG = 92, baseB = 72;
+            switch (zone) {
+                case CityZone::Palace: baseR = 190; baseG = 69; baseB = 42; break;
+                case CityZone::InnerCity: baseR = 168; baseG = 116; baseB = 55; break;
+                case CityZone::OuterTown: baseR = 116; baseG = 82; baseB = 55; break;
+                case CityZone::Gate: baseR = 68; baseG = 126; baseB = 145; break;
+                case CityZone::Wall: baseR = 77; baseG = 91; baseB = 105; break;
+                case CityZone::Plain: baseR = 92; baseG = 109; baseB = 65; break;
+            }
+            const Uint8 shadeR = static_cast<Uint8>(baseR * distanceShade);
+            const Uint8 shadeG = static_cast<Uint8>(baseG * distanceShade);
+            const Uint8 shadeB = static_cast<Uint8>(baseB * distanceShade);
+            color(shadeR, shadeG, shadeB);
             SDL_RenderDrawLine(renderer_, x, top, x, horizon + wallHeight / 2);
             if ((x / 2) % 12 == 0) {
-                color(static_cast<Uint8>(std::min(220, shade + 38)), static_cast<Uint8>(shade * 0.8f), static_cast<Uint8>(shade * 0.55f));
+                color(static_cast<Uint8>(std::min(235, static_cast<int>(shadeR) + 38)), static_cast<Uint8>(std::min(220, static_cast<int>(shadeG) + 28)), static_cast<Uint8>(std::min(200, static_cast<int>(shadeB) + 18)));
                 SDL_RenderDrawPoint(renderer_, x, top + 2);
             }
         }
 
-        // 以 billboard 方式呈現城中 NPC，保留禁軍、官員、百姓與流寇的視覺辨識。
-        for (const auto& npc : npcs_) if (npc.alive) {
-            const float dx = static_cast<float>(npc.pos.x) - worldX_;
-            const float dy = static_cast<float>(npc.pos.y) - worldY_;
+        // NPC 完整由 native_crowd 提供；不同身份使用禁軍、官員、百姓、流寇色彩。
+        for (const auto& npc : crowd_.all()) if (npc.alive) {
+            const float dx = static_cast<float>(npc.position.x) - worldX_;
+            const float dy = static_cast<float>(npc.position.z) - worldY_;
             const float distance = std::sqrt(dx * dx + dy * dy);
             float relative = std::atan2(dx, -dy) - yaw_;
             while (relative > 3.1415926f) relative -= 6.2831852f;
@@ -420,8 +375,11 @@ private:
             const int sx = width / 2 + static_cast<int>(std::tan(relative) / std::tan(fov / 2.0f) * width / 2.0f);
             const int size = std::clamp(static_cast<int>(250.0f / distance), 8, 150);
             if (sx < -size || sx > width + size) continue;
-            const Uint8 rr = npc.rebel ? 215 : npc.guard ? 70 : npc.glyph == 'O' ? 185 : 85;
-            const Uint8 gg = npc.rebel ? 55 : npc.guard ? 145 : npc.glyph == 'O' ? 125 : 155;
+            const bool rebel = npc.kind == NpcKind::Rebel;
+            const bool guard = npc.kind == NpcKind::Guard;
+            const bool official = npc.kind == NpcKind::Official;
+            const Uint8 rr = rebel ? 215 : guard ? 70 : official ? 185 : 85;
+            const Uint8 gg = rebel ? 55 : guard ? 145 : official ? 125 : 155;
             fill({sx - size / 4, horizon - size, size / 2, size}, rr, gg, 70, 235);
             fill({sx - size / 4, horizon - size - 7, size / 2, 4}, 25, 25, 25);
             fill({sx - size / 4, horizon - size - 7, std::max(1, size * npc.hp / 200), 4}, 210, 65, 55);
@@ -467,7 +425,8 @@ private:
         SDL_RenderDrawRect(renderer_, &noticeRect);
         const Uint8* keyboard = SDL_GetKeyboardState(nullptr);
         const std::string input = "W" + std::to_string(moveW_ || keyboard[SDL_SCANCODE_W]) + " A" + std::to_string(moveA_ || keyboard[SDL_SCANCODE_A]) + " S" + std::to_string(moveS_ || keyboard[SDL_SCANCODE_S]) + " D" + std::to_string(moveD_ || keyboard[SDL_SCANCODE_D]);
-        SDL_SetWindowTitle(window_, ("御臨天下 | 第一人稱皇城 | 位置 " + std::to_string(worldX_).substr(0, 5) + "," + std::to_string(worldY_).substr(0, 5) + " | 輸入 " + input + " | " + simulation_.summary() + " | 禁軍 " + std::to_string(crowd_.livingGuards()) + " | 流寇 " + std::to_string(crowd_.livingHostiles()) + " | " + notice_).c_str());
+        const auto currentZone = city_.zoneAt({static_cast<int>(std::round(worldX_)), static_cast<int>(std::round(worldY_))});
+        SDL_SetWindowTitle(window_, ("御臨天下 | " + std::string(city_.zoneName(currentZone)) + " | 第一人稱皇城 | 位置 " + std::to_string(worldX_).substr(0, 5) + "," + std::to_string(worldY_).substr(0, 5) + " | 輸入 " + input + " | " + simulation_.summary() + " | 禁軍 " + std::to_string(crowd_.livingGuards()) + " | 流寇 " + std::to_string(crowd_.livingHostiles()) + " | " + notice_).c_str());
         SDL_RenderPresent(renderer_);
     }
 };
