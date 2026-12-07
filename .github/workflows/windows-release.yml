@@ -65,6 +65,9 @@ jobs:
             -mwindows -static-libgcc -static-libstdc++ `
             launcher.cpp `
             -o (Join-Path (Resolve-Path build-release) 'yulin_native.exe')
+          $runtimeDll = Join-Path (Split-Path $cxx -Parent) 'libwinpthread-1.dll'
+          if (-not (Test-Path $runtimeDll)) { throw "MinGW runtime DLL was not found: $runtimeDll" }
+          Copy-Item $runtimeDll build-release\libwinpthread-1.dll -Force
 
       - name: Assemble portable package
         run: |
@@ -75,6 +78,7 @@ jobs:
           New-Item -ItemType Directory -Force $package | Out-Null
           Copy-Item build-release\yulin_native.exe $package\yulin_native.exe
           Copy-Item build-release\yulin_game.exe $package\yulin_game.exe
+          Copy-Item build-release\libwinpthread-1.dll $package\libwinpthread-1.dll
           Copy-Item (Join-Path $env:SDL_ROOT 'bin\SDL2.dll') $package\SDL2.dll
           Copy-Item launcher.ps1, launcher.cmd, README_WINDOWS.md $package
           "https://github.com/${{ github.repository }}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8

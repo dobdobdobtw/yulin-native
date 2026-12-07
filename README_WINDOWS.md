@@ -59,7 +59,7 @@ MSVC PowerShell：
 
   .\package_windows.ps1 -Toolchain MSVC -SDL2Root $env:SDL2_ROOT -Version "0.1.0"
 
-產物會放在 dist\yulin-windows，並另外產生 dist\yulin-windows-版本.zip。資料夾內含 yulin_native.exe（自動更新入口）、yulin_game.exe（遊戲本體）、SDL2.dll、version.json、launcher.ps1 與「啟動遊戲.cmd」。
+產物會放在 dist\yulin-windows，並另外產生 dist\yulin-windows-版本.zip。資料夾內含 yulin_native.exe（自動更新入口）、yulin_game.exe（遊戲本體）、SDL2.dll、libwinpthread-1.dll、version.json、launcher.ps1 與「啟動遊戲.cmd」。
 
 五、自動更新
 ------------
