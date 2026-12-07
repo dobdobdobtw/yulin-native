@@ -339,6 +339,59 @@ private:
         for (int i = 0; i < 5; ++i) fill({width - 316 + i * 59, stripY + 8, 42, 10}, commandColors[i][0], commandColors[i][1], commandColors[i][2], 230);
     }
 
+    static std::array<Uint8, 7> glyph(char ch) {
+        switch (ch) {
+            case 'A': return {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11};
+            case 'B': return {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E};
+            case 'C': return {0x0F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x0F};
+            case 'D': return {0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E};
+            case 'E': return {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F};
+            case 'F': return {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10};
+            case 'G': return {0x0F, 0x10, 0x10, 0x17, 0x11, 0x11, 0x0F};
+            case 'I': return {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x1F};
+            case 'K': return {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11};
+            case 'L': return {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F};
+            case 'N': return {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11};
+            case 'O': return {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E};
+            case 'P': return {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10};
+            case 'R': return {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11};
+            case 'S': return {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E};
+            case 'T': return {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04};
+            case 'U': return {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E};
+            case 'W': return {0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11};
+            case 'Y': return {0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04};
+            case '0': return {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E};
+            case '1': return {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E};
+            case '2': return {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F};
+            case '3': return {0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E};
+            case '4': return {0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02};
+            case '5': return {0x1F, 0x10, 0x10, 0x1E, 0x01, 0x01, 0x1E};
+            case '6': return {0x0E, 0x10, 0x10, 0x1E, 0x11, 0x11, 0x0E};
+            case '7': return {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08};
+            case '8': return {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E};
+            case '9': return {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x01, 0x0E};
+            default: return {0, 0, 0, 0, 0, 0, 0};
+        }
+    }
+
+    void drawTinyText(int x, int y, const std::string& text, int scale, Uint8 r, Uint8 g, Uint8 b) {
+        color(r, g, b, 255);
+        int cursor = x;
+        for (char ch : text) {
+            if (ch == ' ') { cursor += 4 * scale; continue; }
+            const auto rows = glyph(ch);
+            for (int row = 0; row < 7; ++row) {
+                for (int bit = 0; bit < 5; ++bit) {
+                    if ((rows[row] & (1u << (4 - bit))) != 0) {
+                        SDL_Rect pixel{cursor + bit * scale, y + row * scale, scale, scale};
+                        SDL_RenderFillRect(renderer_, &pixel);
+                    }
+                }
+            }
+            cursor += 6 * scale;
+        }
+    }
+
     void render(float /*dt*/) {
         int width = 1280, height = 720;
         SDL_GetWindowSize(window_, &width, &height);
@@ -387,17 +440,27 @@ private:
             fill({sx - size / 4, topY - 5, std::max(7, size / 2), 4}, 25, 25, 25, 230);
             fill({sx - size / 4, topY - 5, std::max(1, size * npc.hp / 200), 4}, 210, 65, 55, 245);
 
-            // 近距離 NPC 顯示思考／對話泡泡；三個圓點代表其獨立 AI 正在思考。
+            // 近距離 NPC 顯示自己的 AI 思考，而不是所有人共用「...」。
             if (distance < 9.0f && size >= 18) {
-                const int bubbleW = std::clamp(size * 2, 34, 92);
+                const bool seekingEmperor = std::abs(npc.goal.x - static_cast<int>(std::round(worldX_))) <= 1 &&
+                                             std::abs(npc.goal.z - static_cast<int>(std::round(worldY_))) <= 1;
+                std::string thought;
+                if (npc.energy < 0.25f) thought = "REST";
+                else if (npc.kind == NpcKind::Rebel) thought = "REBEL";
+                else if (seekingEmperor) thought = "SEEK KING";
+                else if (npc.kind == NpcKind::Guard) thought = "PATROL";
+                else if (npc.kind == NpcKind::Official) thought = "REPORT";
+                else if (npc.mood < 45) thought = "UNEASY";
+                else if ((npc.brainSeed & 1u) == 0) thought = "WORK";
+                else thought = "WANDER";
+                const std::string label = "AI " + std::to_string(npc.brainSeed % 1000u) + " " + thought;
+                const int bubbleW = std::clamp(static_cast<int>(label.size()) * 6 + 14, 58, 158);
                 const int bubbleH = std::max(18, size / 2);
                 const int bubbleX = sx + size / 3;
                 const int bubbleY = std::max(18, topY - bubbleH - 12);
                 fill({bubbleX, bubbleY, bubbleW, bubbleH}, 248, 244, 224, 235);
                 fill({bubbleX - 5, bubbleY + bubbleH - 3, 8, 7}, 248, 244, 224, 235);
-                fill({bubbleX + bubbleW / 3 - 3, bubbleY + bubbleH / 2 - 2, 5, 5}, 42, 58, 66, 255);
-                fill({bubbleX + bubbleW / 2 - 3, bubbleY + bubbleH / 2 - 2, 5, 5}, 42, 58, 66, 255);
-                fill({bubbleX + bubbleW * 2 / 3 - 3, bubbleY + bubbleH / 2 - 2, 5, 5}, 42, 58, 66, 255);
+                drawTinyText(bubbleX + 7, bubbleY + std::max(3, (bubbleH - 7) / 2), label, 1, 42, 58, 66);
             }
         }
 
