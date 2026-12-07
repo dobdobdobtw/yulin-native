@@ -78,62 +78,62 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     vertices.reserve(rows * columns * 4);
     indices.reserve(rows * columns * 6);
 
-    // 以相機前方的世界空間深度建立地形格網；每格是真正的 3D 四邊形。
-    for (int row = rows - 1; row >= 0; --row) {
-        const float t0 = static_cast<float>(row) / rows;
-        const float t1 = static_cast<float>(row + 1) / rows;
-        const float depth0 = nearDepth * std::pow(farDepth / nearDepth, t0);
-        const float depth1 = nearDepth * std::pow(farDepth / nearDepth, t1);
-        for (int column = 0; column < columns; ++column) {
-            const float side0 = (static_cast<float>(column) / columns - 0.5f) * 2.0f;
-            const float side1 = (static_cast<float>(column + 1) / columns - 0.5f) * 2.0f;
-            // 四個角必須使用各自所在深度的 lateral；舊版本把 far row
-            // 的 lateral1 用在 near row，會把四邊形扭曲成碎裂三角形。
-            const float lateralNear0 = side0 * depth0 * maxSlope;
-            const float lateralNear1 = side1 * depth0 * maxSlope;
-            const float lateralFar1 = side1 * depth1 * maxSlope;
-            const float lateralFar0 = side0 * depth1 * maxSlope;
-            const float wx[4] = {
-                worldX + std::sin(yaw) * depth0 + std::cos(yaw) * lateralNear0,
-                worldX + std::sin(yaw) * depth0 + std::cos(yaw) * lateralNear1,
-                worldX + std::sin(yaw) * depth1 + std::cos(yaw) * lateralFar1,
-                worldX + std::sin(yaw) * depth1 + std::cos(yaw) * lateralFar0};
-            const float wy[4] = {
-                worldY - std::cos(yaw) * depth0 + std::sin(yaw) * lateralNear0,
-                worldY - std::cos(yaw) * depth0 + std::sin(yaw) * lateralNear1,
-                worldY - std::cos(yaw) * depth1 + std::sin(yaw) * lateralFar1,
-                worldY - std::cos(yaw) * depth1 + std::sin(yaw) * lateralFar0};
-            const float depth[4] = {depth0, depth0, depth1, depth1};
-            const float lateral[4] = {lateralNear0, lateralNear1, lateralFar1, lateralFar0};
-            const float viewDepth[4] = {
-                depth0 * pitchCos + cameraHeight * pitchSin,
-                depth0 * pitchCos + cameraHeight * pitchSin,
-                depth1 * pitchCos + cameraHeight * pitchSin,
-                depth1 * pitchCos + cameraHeight * pitchSin};
-            bool inFrontOfCamera = true;
-            for (const float value : viewDepth) {
-                if (value <= cameraNearClip) { inFrontOfCamera = false; break; }
+    // 以相機前後兩側的世界空間深度建立地形格網；最大俯角時，
+    // 螢幕下半部會看到相機後方的地面，不能只建立 forward 半平面。
+    for (int sidePass = 0; sidePass < 2; ++sidePass) {
+        const float direction = sidePass == 0 ? 1.0f : -1.0f;
+        for (int row = rows - 1; row >= 0; --row) {
+            const float t0 = static_cast<float>(row) / rows;
+            const float t1 = static_cast<float>(row + 1) / rows;
+            const float distance0 = nearDepth * std::pow(farDepth / nearDepth, t0);
+            const float distance1 = nearDepth * std::pow(farDepth / nearDepth, t1);
+            const float depth0 = direction * distance0;
+            const float depth1 = direction * distance1;
+            for (int column = 0; column < columns; ++column) {
+                const float side0 = (static_cast<float>(column) / columns - 0.5f) * 2.0f;
+                const float side1 = (static_cast<float>(column + 1) / columns - 0.5f) * 2.0f;
+                const float lateralNear0 = side0 * distance0 * maxSlope;
+                const float lateralNear1 = side1 * distance0 * maxSlope;
+                const float lateralFar1 = side1 * distance1 * maxSlope;
+                const float lateralFar0 = side0 * distance1 * maxSlope;
+                const float wx[4] = {
+                    worldX + std::sin(yaw) * depth0 + std::cos(yaw) * lateralNear0,
+                    worldX + std::sin(yaw) * depth0 + std::cos(yaw) * lateralNear1,
+                    worldX + std::sin(yaw) * depth1 + std::cos(yaw) * lateralFar1,
+                    worldX + std::sin(yaw) * depth1 + std::cos(yaw) * lateralFar0};
+                const float wy[4] = {
+                    worldY - std::cos(yaw) * depth0 + std::sin(yaw) * lateralNear0,
+                    worldY - std::cos(yaw) * depth0 + std::sin(yaw) * lateralNear1,
+                    worldY - std::cos(yaw) * depth1 + std::sin(yaw) * lateralFar1,
+                    worldY - std::cos(yaw) * depth1 + std::sin(yaw) * lateralFar0};
+                const float depth[4] = {depth0, depth0, depth1, depth1};
+                const float lateral[4] = {lateralNear0, lateralNear1, lateralFar1, lateralFar0};
+                const float viewDepth[4] = {
+                    depth0 * pitchCos + cameraHeight * pitchSin,
+                    depth0 * pitchCos + cameraHeight * pitchSin,
+                    depth1 * pitchCos + cameraHeight * pitchSin,
+                    depth1 * pitchCos + cameraHeight * pitchSin};
+                bool inFrontOfCamera = true;
+                for (const float value : viewDepth) {
+                    if (value <= cameraNearClip) { inFrontOfCamera = false; break; }
+                }
+                if (!inFrontOfCamera) continue;
+                const int base = static_cast<int>(vertices.size());
+                for (int i = 0; i < 4; ++i) {
+                    constexpr float h = 0.0f;
+                    const float viewDepth = depth[i] * pitchCos + (cameraHeight - h) * pitchSin;
+                    const float viewVertical = depth[i] * pitchSin - (cameraHeight - h) * pitchCos;
+                    const float screenX = width * 0.5f + lateral[i] / viewDepth / std::tan(fov * 0.5f) * width * 0.5f;
+                    const float screenY = height * 0.5f - projection * viewVertical / viewDepth;
+                    SDL_Vertex vertex{};
+                    vertex.position = {screenX, screenY};
+                    vertex.color = {255, 255, 255, 255};
+                    vertex.tex_coord = {std::clamp(wx[i] / 100.0f, 0.0f, 1.0f),
+                                        std::clamp(wy[i] / 60.0f, 0.0f, 1.0f)};
+                    vertices.push_back(vertex);
+                }
+                indices.insert(indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
             }
-            if (!inFrontOfCamera) continue;
-            const int base = static_cast<int>(vertices.size());
-            for (int i = 0; i < 4; ++i) {
-                // 地面採用連續的世界座標平面；不再把每個獨立格的高度
-                // 擾動投影成不共面的三角形，避免俯視時產生綠色裂縫／突塊。
-                constexpr float h = 0.0f;
-                const float viewDepth = depth[i] * pitchCos + (cameraHeight - h) * pitchSin;
-                const float viewVertical = depth[i] * pitchSin - (cameraHeight - h) * pitchCos;
-                const float screenX = width * 0.5f + lateral[i] / viewDepth / std::tan(fov * 0.5f) * width * 0.5f;
-                const float screenY = height * 0.5f - projection * viewVertical / viewDepth;
-                SDL_Vertex vertex{};
-                vertex.position = {screenX, screenY};
-                vertex.color = {255, 255, 255, 255};
-                // 每個格使用連續的 0..1 UV。世界座標直接 wrap 到 0..1
-                // 時，跨過 0/1 邊界會被 SDL2 走最長路徑插值，造成拉絲破圖。
-                vertex.tex_coord = {std::clamp(wx[i] / 100.0f, 0.0f, 1.0f),
-                                    std::clamp(wy[i] / 60.0f, 0.0f, 1.0f)};
-                vertices.push_back(vertex);
-            }
-            indices.insert(indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
         }
     }
     if (vertices.empty() || indices.empty()) return;
