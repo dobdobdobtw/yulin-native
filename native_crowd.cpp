@@ -83,6 +83,27 @@ void NativeCrowd::tick(float dt, CityCell emperorCell, const NativeCity& city) {
     }
 }
 
+void NativeCrowd::resolvePlayerCollision(float& worldX, float& worldZ, float radius) const {
+    const float safeRadius = std::max(0.25f, radius);
+    for (const auto& npc : npcs_) {
+        if (!npc.alive) continue;
+        const float dx = worldX - npc.worldX;
+        const float dz = worldZ - npc.worldZ;
+        const float distanceSquared = dx * dx + dz * dz;
+        if (distanceSquared >= safeRadius * safeRadius) continue;
+
+        const float distanceValue = std::sqrt(distanceSquared);
+        if (distanceValue > 0.0001f) {
+            const float push = (safeRadius - distanceValue) / distanceValue;
+            worldX += dx * push;
+            worldZ += dz * push;
+        } else {
+            // 玩家與 NPC 完全重疊時沿固定方向推出，避免 NaN 或卡死。
+            worldX += safeRadius;
+        }
+    }
+}
+
 NativeNpc* NativeCrowd::nearest(CityCell cell, int maxDistance) {
     NativeNpc* best = nullptr;
     int bestDistance = maxDistance + 1;

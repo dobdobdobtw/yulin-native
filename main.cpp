@@ -254,8 +254,12 @@ private:
         const float rightY = std::sin(yaw_);
         const float dx = (forwardX * inputForward + rightX * inputSide) / length * speed;
         const float dy = (forwardY * inputForward + rightY * inputSide) / length * speed;
-        const float nextX = std::clamp(worldX_ + dx, 1.1f, static_cast<float>(W - 2) - 0.1f);
-        const float nextY = std::clamp(worldY_ + dy, 1.1f, static_cast<float>(H - 2) - 0.1f);
+        float nextX = std::clamp(worldX_ + dx, 1.1f, static_cast<float>(W - 2) - 0.1f);
+        float nextY = std::clamp(worldY_ + dy, 1.1f, static_cast<float>(H - 2) - 0.1f);
+        // NPC 具有實體碰撞半徑，玩家不能直接穿過人物模型。
+        crowd_.resolvePlayerCollision(nextX, nextY, 0.58f);
+        nextX = std::clamp(nextX, 1.1f, static_cast<float>(W - 2) - 0.1f);
+        nextY = std::clamp(nextY, 1.1f, static_cast<float>(H - 2) - 0.1f);
         Vec2 cell{static_cast<int>(std::round(nextX)), static_cast<int>(std::round(nextY))};
         worldX_ = nextX; worldY_ = nextY; emperor_ = cell; notice_ = "陛下正在開放大地上巡視皇城。";
     }
