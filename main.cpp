@@ -359,16 +359,22 @@ private:
             while (relative < -3.1415926f) relative += 6.2831852f;
             if (distance < 0.35f || std::abs(relative) > fov * 0.58f) continue;
             const int sx = width / 2 + static_cast<int>(std::tan(relative) / std::tan(fov / 2.0f) * width / 2.0f);
-            const int size = std::clamp(static_cast<int>(250.0f / distance), 8, 150);
-            if (sx < -size || sx > width + size) continue;
+            const int size = std::clamp(static_cast<int>(230.0f / distance), 14, 132);
+            const int groundY = std::clamp(horizon + static_cast<int>(height * 0.44f / std::max(0.8f, distance)), horizon + 8, height - 92);
+            const int topY = groundY - size;
+            if (sx < -size || sx > width + size || topY > height) continue;
             const bool rebel = npc.kind == NpcKind::Rebel;
             const bool guard = npc.kind == NpcKind::Guard;
             const bool official = npc.kind == NpcKind::Official;
             const Uint8 rr = rebel ? 215 : guard ? 70 : official ? 185 : 85;
             const Uint8 gg = rebel ? 55 : guard ? 145 : official ? 125 : 155;
-            fill({sx - size / 4, horizon - size, size / 2, size}, rr, gg, 70, 235);
-            fill({sx - size / 4, horizon - size - 7, size / 2, 4}, 25, 25, 25);
-            fill({sx - size / 4, horizon - size - 7, std::max(1, size * npc.hp / 200), 4}, 210, 65, 55);
+            // 先畫落地陰影，再畫頭、身體與衣袍；腳底固定落在地面投影線上。
+            fill({sx - size / 3, groundY - 3, size * 2 / 3, 5}, 18, 24, 17, 130);
+            fill({sx - size / 5, topY, std::max(5, size * 2 / 5), std::max(5, size / 4)}, 224, 183, 142, 255);
+            fill({sx - size / 4, topY + size / 5, std::max(7, size / 2), size * 3 / 4}, rr, gg, 70, 245);
+            fill({sx - size / 4, topY + size / 5, std::max(7, size / 2), std::max(2, size / 14)}, 242, 205, 72, 245);
+            fill({sx - size / 4, topY - 5, std::max(7, size / 2), 4}, 25, 25, 25, 230);
+            fill({sx - size / 4, topY - 5, std::max(1, size * npc.hp / 200), 4}, 210, 65, 55, 245);
         }
 
         // 第一人稱準星、皇帝龍袍與雙袖。原遊戲在第一人稱會隱藏頭部，只保留身體、手臂與武器。

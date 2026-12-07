@@ -17,7 +17,11 @@ void NativeCrowd::reset() {
     npcs_.reserve(300);
     for (int i = 0; i < 300; ++i) {
         const NpcKind kind = i < 35 ? NpcKind::Guard : i < 60 ? NpcKind::Official : i < 285 ? NpcKind::Commoner : NpcKind::Rebel;
-        const CityCell position{2 + (i * 17) % 27, 2 + (i * 29) % 11};
+        CityCell position{2 + (i * 17) % 27, 2 + (i * 29) % 11};
+        if (i < 24) {
+            position = {15 + (i % 6) - 3, 7 + (i / 6) - 2};
+            if (position.x == 15 && position.z == 7) position.x = 16;
+        }
         NativeNpc npc;
         npc.name = std::string(names[i % 10]) + std::to_string(i + 1);
         npc.title = titles[i % 8];
