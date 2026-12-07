@@ -63,7 +63,10 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     constexpr int rows = 36;
     constexpr int columns = 40;
     // 避免相機自身落在最前端三角形內，造成極端俯視時的投影翻折。
-    constexpr float nearDepth = 0.18f;
+    // 前後半平面必須在相機附近幾乎接合；過大的起始距離會在
+    // 極端俯角投影成整條藍色水平漏縫。真正的安全界線仍由
+    // cameraNearClip 控制，不讓相機近處三角形發生透視爆炸。
+    constexpr float nearDepth = 0.01f;
     constexpr float farDepth = 180.0f;
     // 極端俯角會同時看到相機前後的地面；較寬的 lateral 視錐
     // 讓兩個半平面在畫面左右邊緣也能重疊，不會形成藍色楔形漏縫。

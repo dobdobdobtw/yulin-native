@@ -235,11 +235,12 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
                 localY += std::sin(phase * 0.45f) * 0.018f;
                 if (normalizedY > 0.72f) localZ += 0.025f;
             }
-            // GLB/OBJ mesh 的人物正面是 native local +X；
-            // world yaw 的前方是 (sin(yaw), -cos(yaw))，因此使用
-            // pi/2 - yaw 將 local +X 精確旋到 NPC 的移動方向。
+            // OBJ 的 X 軸是人物左右寬度，Z 軸是前後深度；頭部幾何
+            // 的臉部突出位於 local +Z。world yaw 的前方是
+            // (sin(yaw), -cos(yaw))，所以用 pi - yaw 將 local +Z
+            // 精確旋到 NPC 的移動方向，避免前後與左右同時錯位。
             constexpr float Pi = 3.1415926535f;
-            const float correctedYaw = Pi * 0.5f - modelYaw;
+            const float correctedYaw = Pi - modelYaw;
             const float rotatedX = localX * std::cos(correctedYaw) + localZ * std::sin(correctedYaw);
             const float rotatedZ = -localX * std::sin(correctedYaw) + localZ * std::cos(correctedYaw);
             const float horizontalDepth = depth + rotatedX * forwardX + rotatedZ * forwardY;
