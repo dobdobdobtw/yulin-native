@@ -88,6 +88,7 @@ jobs:
           Copy-Item assets\npc_citizen_base.glb $package\assets\npc_citizen_base.glb
           Copy-Item assets\npc_citizen_base_rigged.glb $package\assets\npc_citizen_base_rigged.glb
           Copy-Item assets\npc_citizen_animated.glb $package\assets\npc_citizen_animated.glb
+          Copy-Item assets\npc_citizen_base.obj $package\assets\npc_citizen_base.obj
           Copy-Item assets\npc_citizen_base_low.obj $package\assets\npc_citizen_base_low.obj
           New-Item -ItemType Directory -Force $package\assets\dialogue | Out-Null
           Copy-Item assets\dialogue\*.bmp $package\assets\dialogue\
