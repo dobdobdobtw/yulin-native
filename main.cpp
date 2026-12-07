@@ -89,10 +89,7 @@ public:
             window_ = createWindow(SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL);
             glContext_ = window_ ? SDL_GL_CreateContext(window_) : nullptr;
             if (!window_ || !glContext_ || !pbr_.init(window_) ||
-                !pbr_.loadObjWithMaps("assets/ancient_realistic_building.obj",
-                                      "assets/ancient_realistic_building_basecolor.bmp",
-                                      "assets/ancient_realistic_building_normal.bmp",
-                                      "assets/ancient_realistic_building_orm.bmp")) {
+                !pbr_.loadGlb("assets/ancient_realistic_building.glb")) {
                 std::cerr << "PBR mode unavailable; falling back to SDL_Renderer: " << SDL_GetError() << '\n';
                 pbr_.shutdown();
                 if (glContext_) { SDL_GL_DeleteContext(glContext_); }

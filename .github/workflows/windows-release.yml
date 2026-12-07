@@ -86,6 +86,11 @@ jobs:
           robocopy (Join-Path $env:GITHUB_WORKSPACE 'assets') (Join-Path $package 'assets') /E /NFL /NDL /NJH /NJS /NP
           if ($LASTEXITCODE -gt 7) { throw "robocopy assets failed with exit code $LASTEXITCODE" }
           $LASTEXITCODE = 0
+          Remove-Item $package\assets\ancient_realistic_building.obj,
+                      $package\assets\ancient_realistic_building.bmp,
+                      $package\assets\ancient_realistic_building_basecolor.bmp,
+                      $package\assets\ancient_realistic_building_normal.bmp,
+                      $package\assets\ancient_realistic_building_orm.bmp -Force -ErrorAction SilentlyContinue
           "https://github.com/${env:PUBLIC_RELEASE_REPO}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8
           $localVersion = [ordered]@{
             game = '御臨天下'

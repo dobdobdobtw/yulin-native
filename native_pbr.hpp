@@ -9,14 +9,12 @@
 
 namespace yulin {
 
-// Minimal static-building PBR renderer.  The caller owns the SDL window and
+// Minimal static-building PBR renderer. The caller owns the SDL window and
 // must make its OpenGL context current before calling init/render/shutdown.
 class NativePbrRenderer {
 public:
-    // Public declaration keeps the implementation's proc-table loader local;
-    // GL types still remain out of the renderer's public API.
     struct GLFunctions;
-    using Matrix4 = std::array<float, 16>; // column-major, OpenGL convention
+    using Matrix4 = std::array<float, 16>;
     using Vec3 = std::array<float, 3>;
 
     NativePbrRenderer() = default;
@@ -24,25 +22,23 @@ public:
     NativePbrRenderer(const NativePbrRenderer&) = delete;
     NativePbrRenderer& operator=(const NativePbrRenderer&) = delete;
 
-    // Loads GL entry points and builds the GLSL 3.30 PBR program.
     bool init(SDL_Window* window);
     void shutdown();
 
-    // OBJ supports v/vt/vn, v//vn, v/vt and v faces.  The three BMP maps are
-    // optional: an empty path uses a constant material fallback.  ORM is
-    // packed as occlusion (R), roughness (G), metallic (B).
+    // Loads meshes[0].primitives[0] and embedded glTF 2.0 image data from a GLB.
+    bool loadGlb(const char* path);
+
+    // Legacy entry point retained for source compatibility; native PBR loading
+    // uses loadGlb and does not call this function.
     bool loadObjWithMaps(const char* obj, const char* baseColorBmp,
                          const char* normalBmp, const char* ormBmp);
 
-    // camera and model matrices are column-major.  viewportWidth/Height are
-    // used for glViewport; lightDirection is a normalized world-space vector.
     void render(const Matrix4& view, const Matrix4& projection,
                 const Matrix4& model = identity(), int viewportWidth = 0,
                 int viewportHeight = 0, Vec3 cameraPosition = {0.0f, 0.0f, 3.0f},
                 Vec3 lightDirection = {-0.4f, -1.0f, -0.3f});
 
     bool loaded() const { return initialized_ && !vertices_.empty(); }
-
     static Matrix4 identity();
 
 private:
