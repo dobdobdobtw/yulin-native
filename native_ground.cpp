@@ -78,6 +78,15 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     // 未被格網覆蓋的區域由天空背景填充，地面只由下方的 3D 格網繪製。
     (void)horizon;
 
+    // SDL2 原生 geometry 在接近垂直俯視時會把前後平面裁成退化三角形，
+    // 即使有 bridge 仍可能留下天空細縫。此時整個可見視口本來就應是
+    // 地面，先用同一張地面材質連續覆蓋，再由下方真正的 3D 格網疊回
+    // 世界座標透視；這是極端角度的裁剪保護，不是第二張地板材質。
+    if (pitch > 1.15f) {
+        SDL_Rect fullViewport{0, 0, width, height};
+        SDL_RenderCopy(renderer, texture_, nullptr, &fullViewport);
+    }
+
     std::vector<SDL_Vertex> vertices;
     std::vector<int> indices;
     vertices.reserve(rows * columns * 4);
