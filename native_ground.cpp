@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <vector>
+#include <cstring>
 
 namespace yulin {
 
@@ -13,35 +13,32 @@ bool NativeGround::load(SDL_Renderer* renderer, const char* path) {
     if (!renderer || !path) return false;
     SDL_Surface* surface = SDL_LoadBMP(path);
     if (!surface) return false;
-    // 先把草地 BMP 平鋪成一張較大的材質，再用世界座標連續取樣；
-    // 不在每個相機格子重新從 0..1 開始，因此不會出現棋盤格接縫。
-    constexpr int tileCount = 4;
-    SDL_Surface* tiled = SDL_CreateRGBSurfaceWithFormat(
-        0, surface->w * tileCount, surface->h * tileCount,
-        surface->format->BitsPerPixel, surface->format->format);
-    if (tiled) {
-        SDL_Rect destination{0, 0, surface->w, surface->h};
-        for (int y = 0; y < tileCount; ++y) {
-            for (int x = 0; x < tileCount; ++x) {
-                destination.x = x * surface->w;
-                destination.y = y * surface->h;
-                SDL_BlitSurface(surface, nullptr, tiled, &destination);
-            }
-        }
-        texture_ = SDL_CreateTextureFromSurface(renderer, tiled);
-        textureWidth_ = tiled->w;
-        textureHeight_ = tiled->h;
-        SDL_FreeSurface(tiled);
-    } else {
-        texture_ = SDL_CreateTextureFromSurface(renderer, surface);
-        textureWidth_ = surface->w;
-        textureHeight_ = surface->h;
-    }
-    SDL_FreeSurface(surface);
-    if (!texture_) {
-        textureWidth_ = textureHeight_ = 0;
+
+    SDL_Surface* rgba = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_RGBA32, 0);
+    if (!rgba) {
+        SDL_FreeSurface(surface);
         return false;
     }
+    sourceWidth_ = rgba->w;
+    sourceHeight_ = rgba->h;
+    sourcePixels_.resize(static_cast<std::size_t>(sourceWidth_) * sourceHeight_);
+    for (int y = 0; y < sourceHeight_; ++y) {
+        const auto* row = reinterpret_cast<const std::uint32_t*>(
+            static_cast<const std::uint8_t*>(rgba->pixels) + y * rgba->pitch);
+        std::memcpy(sourcePixels_.data() + static_cast<std::size_t>(y) * sourceWidth_,
+                    row, static_cast<std::size_t>(sourceWidth_) * sizeof(std::uint32_t));
+    }
+    SDL_FreeSurface(rgba);
+
+    texture_ = SDL_CreateTextureFromSurface(renderer, surface);
+    SDL_FreeSurface(surface);
+    if (!texture_) {
+        sourcePixels_.clear();
+        sourceWidth_ = sourceHeight_ = 0;
+        return false;
+    }
+    textureWidth_ = sourceWidth_;
+    textureHeight_ = sourceHeight_;
     SDL_SetTextureBlendMode(texture_, SDL_BLENDMODE_NONE);
     SDL_SetTextureScaleMode(texture_, SDL_ScaleModeLinear);
     return true;
@@ -49,148 +46,81 @@ bool NativeGround::load(SDL_Renderer* renderer, const char* path) {
 
 void NativeGround::shutdown() {
     if (texture_) SDL_DestroyTexture(texture_);
+    if (rasterTexture_) SDL_DestroyTexture(rasterTexture_);
     texture_ = nullptr;
+    rasterTexture_ = nullptr;
     textureWidth_ = textureHeight_ = 0;
+    rasterWidth_ = rasterHeight_ = 0;
+    sourceWidth_ = sourceHeight_ = 0;
+    sourcePixels_.clear();
+    rasterPixels_.clear();
 }
 
 void NativeGround::render(SDL_Renderer* renderer, int width, int height, int horizon,
                           float worldX, float worldY, float yaw, float pitch, float fov) const {
-    if (!renderer || !texture_ || width <= 0 || height <= 0) return;
+    if (!renderer || sourcePixels_.empty() || sourceWidth_ <= 0 || sourceHeight_ <= 0 ||
+        width <= 0 || height <= 0) return;
+
+    (void)horizon;
+    if (!rasterTexture_ || rasterWidth_ != width || rasterHeight_ != height) {
+        if (rasterTexture_) SDL_DestroyTexture(rasterTexture_);
+        rasterTexture_ = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
+                                           SDL_TEXTUREACCESS_STREAMING, width, height);
+        rasterWidth_ = width;
+        rasterHeight_ = height;
+        rasterPixels_.resize(static_cast<std::size_t>(width) * height);
+        if (rasterTexture_) SDL_SetTextureBlendMode(rasterTexture_, SDL_BLENDMODE_BLEND);
+    }
+    if (!rasterTexture_) return;
+
+    constexpr float cameraHeight = 1.75f;
     const float projection = static_cast<float>(height) * 0.46f;
-    const float cameraHeight = 1.75f;
     const float pitchCos = std::cos(pitch);
     const float pitchSin = std::sin(pitch);
-    constexpr int rows = 36;
-    constexpr int columns = 40;
-    // 避免相機自身落在最前端三角形內，造成極端俯視時的投影翻折。
-    // 前後半平面必須在相機附近幾乎接合；過大的起始距離會在
-    // 極端俯角投影成整條藍色水平漏縫。真正的安全界線仍由
-    // cameraNearClip 控制，不讓相機近處三角形發生透視爆炸。
-    constexpr float nearDepth = 0.01f;
-    constexpr float farDepth = 180.0f;
-    // 極端俯角會同時看到相機前後的地面；較寬的 lateral 視錐
-    // 讓兩個半平面在畫面左右邊緣也能重疊，不會形成藍色楔形漏縫。
-    constexpr float maxSlope = 8.0f;
-    constexpr float cameraNearClip = 0.08f;
+    const float yawSin = std::sin(yaw);
+    const float yawCos = std::cos(yaw);
+    const float tanHalfFov = std::tan(fov * 0.5f);
 
-    // 不再用 SDL_RenderCopy 把地面 BMP 拉伸成 2D 補底。
-    // 極端俯角時這會與真正的 3D 地面投影形成第二層地板和水平接縫；
-    // 未被格網覆蓋的區域由天空背景填充，地面只由下方的 3D 格網繪製。
-    (void)horizon;
+    // 先讓天空背景透過；每個命中的像素再由 y=0 世界平面覆蓋。
+    std::fill(rasterPixels_.begin(), rasterPixels_.end(), 0u);
+    for (int py = 0; py < height; ++py) {
+        const float cameraVertical = (height * 0.5f - (static_cast<float>(py) + 0.5f)) / projection;
+        for (int px = 0; px < width; ++px) {
+            const float cameraLateral =
+                (((static_cast<float>(px) + 0.5f) / width) * 2.0f - 1.0f) * tanHalfFov;
 
-    // SDL2 原生 geometry 在接近垂直俯視時會把前後平面裁成退化三角形，
-    // 即使有 bridge 仍可能留下天空細縫。此時整個可見視口本來就應是
-    // 地面，先用同一張地面材質連續覆蓋，再由下方真正的 3D 格網疊回
-    // 世界座標透視；這是極端角度的裁剪保護，不是第二張地板材質。
-    if (std::abs(pitch) > 1.0f) {
-        SDL_Rect fullViewport{0, 0, width, height};
-        SDL_RenderCopy(renderer, texture_, nullptr, &fullViewport);
-    }
+            // Camera-space ray: depth=1, lateral=right, vertical=up.
+            // The vertical basis follows the same pitch convention as the other
+            // native 3D modules, so ground intersection remains stable at steep angles.
+            const float horizontalForward = pitchCos + cameraVertical * pitchSin;
+            const float worldRayY = -pitchSin + cameraVertical * pitchCos;
+            if (worldRayY >= -0.0001f) continue;
+            const float horizontalRight = cameraLateral;
+            const float distance = -cameraHeight / worldRayY;
+            if (!std::isfinite(distance) || distance <= 0.0f || distance > 400.0f) continue;
 
-    std::vector<SDL_Vertex> vertices;
-    std::vector<int> indices;
-    vertices.reserve(rows * columns * 4);
-    indices.reserve(rows * columns * 6);
-
-    // 以相機前後兩側的世界空間深度建立地形格網；最大俯角時，
-    // 螢幕下半部會看到相機後方的地面，不能只建立 forward 半平面。
-    for (int sidePass = 0; sidePass < 2; ++sidePass) {
-        const float direction = sidePass == 0 ? 1.0f : -1.0f;
-        for (int row = rows - 1; row >= 0; --row) {
-            const float t0 = static_cast<float>(row) / rows;
-            const float t1 = static_cast<float>(row + 1) / rows;
-            const float distance0 = nearDepth * std::pow(farDepth / nearDepth, t0);
-            const float distance1 = nearDepth * std::pow(farDepth / nearDepth, t1);
-            const float depth0 = direction * distance0;
-            const float depth1 = direction * distance1;
-            for (int column = 0; column < columns; ++column) {
-                const float side0 = (static_cast<float>(column) / columns - 0.5f) * 2.0f;
-                const float side1 = (static_cast<float>(column + 1) / columns - 0.5f) * 2.0f;
-                const float lateralNear0 = side0 * distance0 * maxSlope;
-                const float lateralNear1 = side1 * distance0 * maxSlope;
-                const float lateralFar1 = side1 * distance1 * maxSlope;
-                const float lateralFar0 = side0 * distance1 * maxSlope;
-                const float wx[4] = {
-                    worldX + std::sin(yaw) * depth0 + std::cos(yaw) * lateralNear0,
-                    worldX + std::sin(yaw) * depth0 + std::cos(yaw) * lateralNear1,
-                    worldX + std::sin(yaw) * depth1 + std::cos(yaw) * lateralFar1,
-                    worldX + std::sin(yaw) * depth1 + std::cos(yaw) * lateralFar0};
-                const float wy[4] = {
-                    worldY - std::cos(yaw) * depth0 + std::sin(yaw) * lateralNear0,
-                    worldY - std::cos(yaw) * depth0 + std::sin(yaw) * lateralNear1,
-                    worldY - std::cos(yaw) * depth1 + std::sin(yaw) * lateralFar1,
-                    worldY - std::cos(yaw) * depth1 + std::sin(yaw) * lateralFar0};
-                const float depth[4] = {depth0, depth0, depth1, depth1};
-                const float lateral[4] = {lateralNear0, lateralNear1, lateralFar1, lateralFar0};
-                const float viewDepth[4] = {
-                    depth0 * pitchCos + cameraHeight * pitchSin,
-                    depth0 * pitchCos + cameraHeight * pitchSin,
-                    depth1 * pitchCos + cameraHeight * pitchSin,
-                    depth1 * pitchCos + cameraHeight * pitchSin};
-                bool inFrontOfCamera = true;
-                for (const float value : viewDepth) {
-                    if (value <= cameraNearClip) { inFrontOfCamera = false; break; }
-                }
-                if (!inFrontOfCamera) continue;
-                const int base = static_cast<int>(vertices.size());
-                for (int i = 0; i < 4; ++i) {
-                    constexpr float h = 0.0f;
-                    const float viewDepth = depth[i] * pitchCos + (cameraHeight - h) * pitchSin;
-                    const float viewVertical = depth[i] * pitchSin - (cameraHeight - h) * pitchCos;
-                    const float screenX = width * 0.5f + lateral[i] / viewDepth / std::tan(fov * 0.5f) * width * 0.5f;
-                    const float screenY = height * 0.5f - projection * viewVertical / viewDepth;
-                    SDL_Vertex vertex{};
-                    vertex.position = {screenX, screenY};
-                    vertex.color = {255, 255, 255, 255};
-                    vertex.tex_coord = {std::clamp(wx[i] / 100.0f, 0.0f, 1.0f),
-                                        std::clamp(wy[i] / 60.0f, 0.0f, 1.0f)};
-                    vertices.push_back(vertex);
-                }
-                indices.insert(indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
-            }
+            const float hitX = worldX + distance * (horizontalForward * yawSin + horizontalRight * yawCos);
+            const float hitZ = worldY + distance * (-horizontalForward * yawCos + horizontalRight * yawSin);
+            const float u = hitX / 100.0f - std::floor(hitX / 100.0f);
+            const float v = hitZ / 60.0f - std::floor(hitZ / 60.0f);
+            const int tx = std::clamp(static_cast<int>(u * sourceWidth_), 0, sourceWidth_ - 1);
+            const int ty = std::clamp(static_cast<int>(v * sourceHeight_), 0, sourceHeight_ - 1);
+            rasterPixels_[static_cast<std::size_t>(py) * width + px] =
+                sourcePixels_[static_cast<std::size_t>(ty) * sourceWidth_ + tx] | 0xFF000000u;
         }
     }
 
-    // 前後半平面在 depth=0 兩側各自起算，仍可能在極端俯角下
-    // 投影成一條細縫。用同一個世界 y=0 平面補上相機正下方的
-    // 連接面；它是 3D 幾何，不是螢幕 2D 地板背景。
-    constexpr float bridgeHalfWidth = 64.0f;
-    const float bridgeDepth[4] = {-nearDepth, -nearDepth, nearDepth, nearDepth};
-    const float bridgeLateral[4] = {-bridgeHalfWidth, bridgeHalfWidth,
-                                    bridgeHalfWidth, -bridgeHalfWidth};
-    const float bridgeViewDepth[4] = {
-        bridgeDepth[0] * pitchCos + cameraHeight * pitchSin,
-        bridgeDepth[1] * pitchCos + cameraHeight * pitchSin,
-        bridgeDepth[2] * pitchCos + cameraHeight * pitchSin,
-        bridgeDepth[3] * pitchCos + cameraHeight * pitchSin};
-    bool bridgeVisible = true;
-    for (const float value : bridgeViewDepth) {
-        if (value <= cameraNearClip) { bridgeVisible = false; break; }
-    }
-    if (bridgeVisible) {
-        const int base = static_cast<int>(vertices.size());
-        for (int i = 0; i < 4; ++i) {
-            const float wx = worldX + std::sin(yaw) * bridgeDepth[i] +
-                             std::cos(yaw) * bridgeLateral[i];
-            const float wy = worldY - std::cos(yaw) * bridgeDepth[i] +
-                             std::sin(yaw) * bridgeLateral[i];
-            const float viewVertical = bridgeDepth[i] * pitchSin - cameraHeight * pitchCos;
-            SDL_Vertex vertex{};
-            vertex.position = {
-                width * 0.5f + bridgeLateral[i] / bridgeViewDepth[i] /
-                                  std::tan(fov * 0.5f) * width * 0.5f,
-                height * 0.5f - projection * viewVertical / bridgeViewDepth[i]};
-            vertex.color = {255, 255, 255, 255};
-            vertex.tex_coord = {std::clamp(wx / 100.0f, 0.0f, 1.0f),
-                                std::clamp(wy / 60.0f, 0.0f, 1.0f)};
-            vertices.push_back(vertex);
+    void* pixels = nullptr;
+    int pitchBytes = 0;
+    if (SDL_LockTexture(rasterTexture_, nullptr, &pixels, &pitchBytes) == 0) {
+        for (int y = 0; y < height; ++y) {
+            std::memcpy(static_cast<std::uint8_t*>(pixels) + y * pitchBytes,
+                        rasterPixels_.data() + static_cast<std::size_t>(y) * width,
+                        static_cast<std::size_t>(width) * sizeof(std::uint32_t));
         }
-        indices.insert(indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+        SDL_UnlockTexture(rasterTexture_);
+        SDL_RenderCopy(renderer, rasterTexture_, nullptr, nullptr);
     }
-
-    if (vertices.empty() || indices.empty()) return;
-    SDL_RenderGeometry(renderer, texture_, vertices.data(), static_cast<int>(vertices.size()),
-                       indices.data(), static_cast<int>(indices.size()));
 }
 
 } // namespace yulin
