@@ -15,6 +15,28 @@ static std::wstring Quote(const std::wstring& value) {
     return result;
 }
 
+static bool RunAndWait(const std::wstring& application,
+                       const std::wstring& commandLine,
+                       const std::wstring& workingDirectory,
+                       DWORD& exitCode) {
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring mutableCommand = commandLine;
+    if (!CreateProcessW(application.empty() ? nullptr : application.c_str(),
+                        mutableCommand.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, workingDirectory.c_str(),
+                        &startup, &process)) {
+        return false;
+    }
+    WaitForSingleObject(process.hProcess, INFINITE);
+    exitCode = 1;
+    GetExitCodeProcess(process.hProcess, &exitCode);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return true;
+}
+
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     wchar_t modulePath[MAX_PATH]{};
     const DWORD length = GetModuleFileNameW(nullptr, modulePath, MAX_PATH);
@@ -25,25 +47,20 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     root = slash == std::wstring::npos ? L"." : root.substr(0, slash);
 
     const std::wstring script = root + L"\\launcher.ps1";
-    std::wstring command = L"powershell.exe -NoLogo -NoProfile -NonInteractive "
+    const std::wstring powershell = L"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+    std::wstring command = Quote(powershell) + L" -NoLogo -NoProfile -NonInteractive "
                             L"-ExecutionPolicy Bypass -File " + Quote(script) +
                             L" -GameExe yulin_game.exe";
-
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    PROCESS_INFORMATION process{};
-    std::wstring mutableCommand = command;
-    if (!CreateProcessW(nullptr, mutableCommand.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW, nullptr, root.c_str(), &startup, &process)) {
-        return static_cast<int>(GetLastError());
-    }
-
-    WaitForSingleObject(process.hProcess, INFINITE);
     DWORD exitCode = 1;
-    GetExitCodeProcess(process.hProcess, &exitCode);
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    return static_cast<int>(exitCode);
+    if (RunAndWait(powershell, command, root, exitCode) && exitCode == 0) return 0;
+
+    const std::wstring game = root + L"\\yulin_game.exe";
+    if (RunAndWait(game, Quote(game), root, exitCode) && exitCode == 0) return 0;
+
+    const DWORD error = GetLastError();
+    const std::wstring message = L"無法啟動御臨天下。\n\n請確認 yulin_game.exe、SDL2.dll 與 libwinpthread-1.dll 都在同一個資料夾。\n錯誤代碼: " + std::to_wstring(error);
+    MessageBoxW(nullptr, message.c_str(), L"御臨天下啟動失敗", MB_OK | MB_ICONERROR);
+    return static_cast<int>(error == 0 ? 1 : error);
 }
 #else
 int main() { return 1; }
