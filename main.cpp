@@ -507,7 +507,7 @@ private:
         // 第一人稱保持純 3D 畫面：不繪製準星、手臂、武器、血條或 HUD；
         // 將 pitch 與極端角度保護狀態放在視窗標題，方便定位投影問題。
         const bool extremePitch = std::abs(pitch_) > 1.0f;
-        SDL_SetWindowTitle(window_, ("御臨天下 v0.9.52 SKY-FIX | pitch=" + std::to_string(pitch_) +
+        SDL_SetWindowTitle(window_, ("御臨天下 v0.9.53 HOUSE-SOLID | pitch=" + std::to_string(pitch_) +
                                     (extremePitch ? " | ground-guard=ON" : " | ground-guard=OFF")).c_str());
         SDL_RenderPresent(renderer_);
     }

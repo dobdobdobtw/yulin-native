@@ -28,7 +28,7 @@ bool project(const Point3& point, int width, int height, int horizon,
     const float pitchSin = std::sin(pitch);
     const float viewDepth = depth * pitchCos + (1.75f - point.y) * pitchSin;
     constexpr float cameraNearClip = 0.12f;
-    if (depth <= 0.18f || viewDepth <= cameraNearClip) return false;
+    if (viewDepth <= cameraNearClip) return false;
     const float lateral = dx * rightX + dz * rightZ;
     const float projection = static_cast<float>(height) * 0.44f;
     const float viewVertical = depth * pitchSin - (1.75f - point.y) * pitchCos;
@@ -38,19 +38,56 @@ bool project(const Point3& point, int width, int height, int horizon,
     return true;
 }
 
+float viewDepth(const Point3& point, float cameraX, float cameraZ, float yaw, float pitch) {
+    const float forwardX = std::sin(yaw);
+    const float forwardZ = -std::cos(yaw);
+    const float depth = (point.x - cameraX) * forwardX + (point.z - cameraZ) * forwardZ;
+    return depth * std::cos(pitch) + (1.75f - point.y) * std::sin(pitch);
+}
+
 void drawQuad(SDL_Renderer* renderer, const std::array<Point3, 4>& points,
               SDL_Color color, int width, int height, int horizon,
               float cameraX, float cameraZ, float yaw, float pitch, float fov) {
-    SDL_Vertex vertices[4]{};
-    for (int i = 0; i < 4; ++i) {
+    constexpr float nearClip = 0.12f;
+    std::array<Point3, 8> clipped{};
+    int count = 0;
+    Point3 previous = points.back();
+    float previousDepth = viewDepth(previous, cameraX, cameraZ, yaw, pitch);
+    bool previousInside = previousDepth >= nearClip;
+    for (const Point3& current : points) {
+        const float currentDepth = viewDepth(current, cameraX, cameraZ, yaw, pitch);
+        const bool currentInside = currentDepth >= nearClip;
+        if (currentInside != previousInside) {
+            const float denominator = currentDepth - previousDepth;
+            const float t = std::abs(denominator) > 0.000001f
+                ? std::clamp((nearClip - previousDepth) / denominator, 0.0f, 1.0f) : 0.0f;
+            clipped[count++] = {
+                previous.x + (current.x - previous.x) * t,
+                previous.z + (current.z - previous.z) * t,
+                previous.y + (current.y - previous.y) * t};
+        }
+        if (currentInside) clipped[count++] = current;
+        previous = current;
+        previousDepth = currentDepth;
+        previousInside = currentInside;
+    }
+    if (count < 3) return;
+    std::array<SDL_Vertex, 8> vertices{};
+    for (int i = 0; i < count; ++i) {
         Projected projected;
-        if (!project(points[i], width, height, horizon, cameraX, cameraZ, yaw, pitch, fov, projected)) return;
+        if (!project(clipped[i], width, height, horizon, cameraX, cameraZ, yaw, pitch, fov, projected)) return;
         vertices[i].position = projected.position;
         vertices[i].color = color;
         vertices[i].tex_coord = {0.0f, 0.0f};
     }
-    const int indices[] = {0, 1, 2, 0, 2, 3};
-    SDL_RenderGeometry(renderer, nullptr, vertices, 4, indices, 6);
+    std::array<int, 18> indices{};
+    int indexCount = 0;
+    for (int i = 1; i + 1 < count; ++i) {
+        indices[indexCount++] = 0;
+        indices[indexCount++] = i;
+        indices[indexCount++] = i + 1;
+    }
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), count, indices.data(), indexCount);
 }
 
 SDL_Color shade(SDL_Color color, float factor) {
@@ -102,6 +139,14 @@ void NativeHouses::render(SDL_Renderer* renderer, int width, int height, int hor
         drawQuad(renderer, {{{x1, z0, y0}, {x1, z1, y0}, {x1, z1, y1}, {x1, z0, y1}}}, shade(wall, 0.72f),
                  width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
 
+        // 封閉前後山牆，避免屋頂看起來像懸空的兩張平面。
+        drawQuad(renderer, {{{x0, z0, y1}, {x1, z0, y1}, {house.centerX, z0, roofY},
+                             {house.centerX, z0, roofY}}}, plaster,
+                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+        drawQuad(renderer, {{{x1, z1, y1}, {x0, z1, y1}, {house.centerX, z1, roofY},
+                             {house.centerX, z1, roofY}}}, shade(wall, 0.82f),
+                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+
         // 前牆門與兩扇窗，使用略微外移的面避免與牆面閃爍。
         const float front = z0 - 0.012f;
         const float doorW = 1.05f;
@@ -124,6 +169,12 @@ void NativeHouses::render(SDL_Renderer* renderer, int width, int height, int hor
                  width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
         drawQuad(renderer, {{{x1 + 0.18f, z1 + 0.18f, y1}, {x0 - 0.18f, z1 + 0.18f, y1},
                              {x0 - 0.18f, ridgeZ, roofY}, {x1 + 0.18f, ridgeZ, roofY}}}, roof,
+                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+        // 深色簷口帶出屋頂厚度，與牆體 footprint 共用邊界。
+        drawQuad(renderer, {{{x0 - 0.18f, z0 - 0.18f, y1 - 0.08f},
+                             {x1 + 0.18f, z0 - 0.18f, y1 - 0.08f},
+                             {x1 + 0.18f, z0 - 0.18f, y1},
+                             {x0 - 0.18f, z0 - 0.18f, y1}}}, wood,
                  width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
     }
 }
