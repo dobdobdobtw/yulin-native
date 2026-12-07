@@ -345,8 +345,10 @@ private:
         const float fov = 1.12f;
         const int horizon = height / 2 - static_cast<int>(pitch_ * height * 0.34f);
         color(13, 22, 39); SDL_RenderClear(renderer_);
-        sky_.render(renderer_, width, height, horizon, yaw_, pitch_, static_cast<float>(SDL_GetTicks64()) / 1000.0f);
-        ground_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, fov);
+        // 靜態場景模式：地板貼圖固定在場景原點，天空也不隨時間流逝變化；
+        // 皇帝仍可用滑鼠轉頭，但移動時不再讓整張背景紋理滑動。
+        sky_.render(renderer_, width, height, horizon, yaw_, pitch_, 0.0f);
+        ground_.render(renderer_, width, height, horizon, 15.0f, 7.0f, yaw_, fov);
 
         // 開放世界模式：城牆與建築 ray-casting 已移除，場景只保留地表、天空與 NPC。
         // NPC 完整由 native_crowd 提供；不同身份使用禁軍、官員、百姓、流寇色彩。
@@ -369,12 +371,34 @@ private:
             const Uint8 rr = rebel ? 215 : guard ? 70 : official ? 185 : 85;
             const Uint8 gg = rebel ? 55 : guard ? 145 : official ? 125 : 155;
             // 先畫落地陰影，再畫頭、身體與衣袍；腳底固定落在地面投影線上。
+            const int bodyWidth = std::max(8, size / 2);
+            const int bodyLeft = sx - bodyWidth / 2;
+            const int headSize = std::max(5, size / 5);
             fill({sx - size / 3, groundY - 3, size * 2 / 3, 5}, 18, 24, 17, 130);
-            fill({sx - size / 5, topY, std::max(5, size * 2 / 5), std::max(5, size / 4)}, 224, 183, 142, 255);
-            fill({sx - size / 4, topY + size / 5, std::max(7, size / 2), size * 3 / 4}, rr, gg, 70, 245);
-            fill({sx - size / 4, topY + size / 5, std::max(7, size / 2), std::max(2, size / 14)}, 242, 205, 72, 245);
+            // 人形輪廓：頭髮、臉、肩膀、雙臂、衣袍與雙腳，不再是單一色塊。
+            fill({sx - headSize / 2, topY, headSize, headSize}, 36, 25, 20, 255);
+            fill({sx - headSize / 2 + 1, topY + 2, std::max(3, headSize - 2), std::max(3, headSize - 3)}, 224, 183, 142, 255);
+            fill({bodyLeft, topY + size / 5, bodyWidth, size * 3 / 5}, rr, gg, 70, 245);
+            fill({bodyLeft - std::max(2, size / 9), topY + size / 4, std::max(3, size / 9), size / 3}, rr, gg, 70, 235);
+            fill({bodyLeft + bodyWidth, topY + size / 4, std::max(3, size / 9), size / 3}, rr, gg, 70, 235);
+            fill({bodyLeft, topY + size / 5, bodyWidth, std::max(2, size / 14)}, 242, 205, 72, 245);
+            fill({bodyLeft + 2, groundY - std::max(3, size / 5), std::max(3, size / 7), std::max(3, size / 5)}, 32, 35, 38, 245);
+            fill({bodyLeft + bodyWidth - std::max(3, size / 7), groundY - std::max(3, size / 5), std::max(3, size / 7), std::max(3, size / 5)}, 32, 35, 38, 245);
             fill({sx - size / 4, topY - 5, std::max(7, size / 2), 4}, 25, 25, 25, 230);
             fill({sx - size / 4, topY - 5, std::max(1, size * npc.hp / 200), 4}, 210, 65, 55, 245);
+
+            // 近距離 NPC 顯示思考／對話泡泡；三個圓點代表其獨立 AI 正在思考。
+            if (distance < 9.0f && size >= 18) {
+                const int bubbleW = std::clamp(size * 2, 34, 92);
+                const int bubbleH = std::max(18, size / 2);
+                const int bubbleX = sx + size / 3;
+                const int bubbleY = std::max(18, topY - bubbleH - 12);
+                fill({bubbleX, bubbleY, bubbleW, bubbleH}, 248, 244, 224, 235);
+                fill({bubbleX - 5, bubbleY + bubbleH - 3, 8, 7}, 248, 244, 224, 235);
+                fill({bubbleX + bubbleW / 3 - 3, bubbleY + bubbleH / 2 - 2, 5, 5}, 42, 58, 66, 255);
+                fill({bubbleX + bubbleW / 2 - 3, bubbleY + bubbleH / 2 - 2, 5, 5}, 42, 58, 66, 255);
+                fill({bubbleX + bubbleW * 2 / 3 - 3, bubbleY + bubbleH / 2 - 2, 5, 5}, 42, 58, 66, 255);
+            }
         }
 
         // 第一人稱準星、皇帝龍袍與雙袖。原遊戲在第一人稱會隱藏頭部，只保留身體、手臂與武器。
