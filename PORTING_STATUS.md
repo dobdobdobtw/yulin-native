@@ -17,6 +17,8 @@
 - `native_city.hpp/.cpp`：保留城市資料與互動 API；目前第一人稱場景切換為無牆開放地表，牆面 ray-casting 與行走阻擋已停用。
 - `native_crowd.hpp/.cpp`：已成為主程式唯一 NPC 資料來源，預設生成 300 名 NPC；每名 NPC 擁有獨立 seed、目標、能量、心情與 think clock，逐名執行自主 utility 決策、移動與回應皇帝。
 - `native_ground.hpp/.cpp`：載入 `assets/ground_realistic.bmp`，以第一人稱 yaw、相機位置與 horizon 做重複平鋪透視取樣，移除舊綠色透視格線。
+- `native_model.hpp/.cpp`：載入 NPC 低面數 OBJ 三角形網格，以第一人稱透視投影渲染；AI 狀態會驅動待機、思考抬臂、巡邏重心與休息呼吸變形。完整 rigged／animated GLB 亦已產生並放入發布包，後續可接入骨骼播放。
+- `native_dialogue.hpp/.cpp`：載入中文思考泡泡材質，不再顯示內部 AI 編碼或固定省略號。
 - `native_emperor.*`、`native_camera.*`、`native_renderer.*`、`native_ui.*`、`native_services.*`：已建立可編譯模組邊界，將逐步把目前 `main.cpp` 內的對應程式碼搬入。
 - `native_sky.*`：已接入主渲染迴圈，提供天空漸層、日夜光源、星點與雲層；第一人稱滑鼠上下左右視角已啟動即捕捉。
 

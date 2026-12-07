@@ -58,7 +58,7 @@ jobs:
             -std=c++20 -O2 -Wall -Wextra -pedantic `
             -DSDL_MAIN_HANDLED -mwindows -static-libgcc -static-libstdc++ `
             -I (Join-Path $env:SDL_ROOT 'include') `
-            main.cpp native_gameplay.cpp native_rules.cpp native_city.cpp native_crowd.cpp native_emperor.cpp native_camera.cpp native_ui.cpp native_renderer.cpp native_services.cpp native_sky.cpp native_ground.cpp `
+            main.cpp native_gameplay.cpp native_rules.cpp native_city.cpp native_crowd.cpp native_dialogue.cpp native_emperor.cpp native_camera.cpp native_ui.cpp native_renderer.cpp native_services.cpp native_sky.cpp native_ground.cpp native_model.cpp `
             -L (Join-Path $env:SDL_ROOT 'lib') -lSDL2 `
             -o (Join-Path (Resolve-Path build-release) 'yulin_game.exe')
           & $cxx `
@@ -85,6 +85,12 @@ jobs:
           New-Item -ItemType Directory -Force $package\assets | Out-Null
           Copy-Item assets\sky_realistic.bmp $package\assets\sky_realistic.bmp
           Copy-Item assets\ground_realistic.bmp $package\assets\ground_realistic.bmp
+          Copy-Item assets\npc_citizen_base.glb $package\assets\npc_citizen_base.glb
+          Copy-Item assets\npc_citizen_base_rigged.glb $package\assets\npc_citizen_base_rigged.glb
+          Copy-Item assets\npc_citizen_animated.glb $package\assets\npc_citizen_animated.glb
+          Copy-Item assets\npc_citizen_base_low.obj $package\assets\npc_citizen_base_low.obj
+          New-Item -ItemType Directory -Force $package\assets\dialogue | Out-Null
+          Copy-Item assets\dialogue\*.bmp $package\assets\dialogue\
           "https://github.com/${env:PUBLIC_RELEASE_REPO}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8
           $localVersion = [ordered]@{
             game = '御臨天下'

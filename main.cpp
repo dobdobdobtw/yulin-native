@@ -1,8 +1,10 @@
 #include <SDL2/SDL.h>
 #include "native_city.hpp"
 #include "native_crowd.hpp"
+#include "native_dialogue.hpp"
 #include "native_gameplay.hpp"
 #include "native_ground.hpp"
+#include "native_model.hpp"
 #include "native_sky.hpp"
 #ifdef _WIN32
 #include <windows.h>
@@ -58,6 +60,12 @@ public:
         }
         if (!ground_.load(renderer_, "assets/ground_realistic.bmp")) {
             std::cerr << "NativeGround asset unavailable; using plain fallback: " << SDL_GetError() << '\n';
+        }
+        if (!npcModel_.loadObj("assets/npc_citizen_base_low.obj")) {
+            std::cerr << "NativeModel asset unavailable; NPC model fallback enabled.\n";
+        }
+        if (!dialogue_.load(renderer_)) {
+            std::cerr << "NativeDialogue assets unavailable; thought bubbles will be blank.\n";
         }
         // 先讓視窗取得正常鍵盤焦點；點擊視窗後才捕捉滑鼠，避免 Windows 啟動時鍵盤輸入被搶走。
         SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -148,6 +156,8 @@ private:
     ImperialSimulation simulation_;
     NativeSky sky_;
     NativeGround ground_;
+    NativeModel npcModel_;
+    NativeDialogue dialogue_;
 
     void shutdown() {
         ground_.shutdown();
@@ -397,11 +407,13 @@ private:
         SDL_GetWindowSize(window_, &width, &height);
         const float fov = 1.12f;
         const int horizon = height / 2 - static_cast<int>(pitch_ * height * 0.34f);
+        const float sceneTime = static_cast<float>(SDL_GetTicks64()) / 1000.0f;
         color(13, 22, 39); SDL_RenderClear(renderer_);
         // 靜態場景模式：地板貼圖固定在場景原點，天空也不隨時間流逝變化；
         // 皇帝仍可用滑鼠轉頭，但移動時不再讓整張背景紋理滑動。
-        sky_.render(renderer_, width, height, horizon, yaw_, pitch_, 0.0f);
-        ground_.render(renderer_, width, height, horizon, 15.0f, 7.0f, yaw_, fov);
+        sky_.render(renderer_, width, height, horizon, yaw_, pitch_, sceneTime);
+        const int staticFloorHorizon = height / 2;
+        ground_.render(renderer_, width, height, staticFloorHorizon, 15.0f, 7.0f, 0.0f, fov);
 
         // 開放世界模式：城牆與建築 ray-casting 已移除，場景只保留地表、天空與 NPC。
         // NPC 完整由 native_crowd 提供；不同身份使用禁軍、官員、百姓、流寇色彩。
@@ -423,44 +435,38 @@ private:
             const bool official = npc.kind == NpcKind::Official;
             const Uint8 rr = rebel ? 215 : guard ? 70 : official ? 185 : 85;
             const Uint8 gg = rebel ? 55 : guard ? 145 : official ? 125 : 155;
-            // 先畫落地陰影，再畫頭、身體與衣袍；腳底固定落在地面投影線上。
+            const bool seekingEmperor = std::abs(npc.goal.x - static_cast<int>(std::round(worldX_))) <= 1 &&
+                                         std::abs(npc.goal.z - static_cast<int>(std::round(worldY_))) <= 1;
+            const int animationMode = npc.energy < 0.25f ? 3 : seekingEmperor ? 1 : (guard ? 2 : 0);
+            // 先畫落地陰影，再畫真正的 3D 三角形角色模型；腳底固定落在地面投影線上。
             const int bodyWidth = std::max(8, size / 2);
             const int bodyLeft = sx - bodyWidth / 2;
             const int headSize = std::max(5, size / 5);
             fill({sx - size / 3, groundY - 3, size * 2 / 3, 5}, 18, 24, 17, 130);
-            // 人形輪廓：頭髮、臉、肩膀、雙臂、衣袍與雙腳，不再是單一色塊。
-            fill({sx - headSize / 2, topY, headSize, headSize}, 36, 25, 20, 255);
-            fill({sx - headSize / 2 + 1, topY + 2, std::max(3, headSize - 2), std::max(3, headSize - 3)}, 224, 183, 142, 255);
-            fill({bodyLeft, topY + size / 5, bodyWidth, size * 3 / 5}, rr, gg, 70, 245);
-            fill({bodyLeft - std::max(2, size / 9), topY + size / 4, std::max(3, size / 9), size / 3}, rr, gg, 70, 235);
-            fill({bodyLeft + bodyWidth, topY + size / 4, std::max(3, size / 9), size / 3}, rr, gg, 70, 235);
-            fill({bodyLeft, topY + size / 5, bodyWidth, std::max(2, size / 14)}, 242, 205, 72, 245);
-            fill({bodyLeft + 2, groundY - std::max(3, size / 5), std::max(3, size / 7), std::max(3, size / 5)}, 32, 35, 38, 245);
-            fill({bodyLeft + bodyWidth - std::max(3, size / 7), groundY - std::max(3, size / 5), std::max(3, size / 7), std::max(3, size / 5)}, 32, 35, 38, 245);
+            npcModel_.render(renderer_, width, height, horizon, fov, worldX_, worldY_, yaw_,
+                             static_cast<float>(npc.position.x), static_cast<float>(npc.position.z), rr, gg, 70,
+                             animationMode, sceneTime + static_cast<float>(npc.brainSeed % 31u) * 0.13f);
+            (void)bodyLeft;
+            (void)headSize;
             fill({sx - size / 4, topY - 5, std::max(7, size / 2), 4}, 25, 25, 25, 230);
             fill({sx - size / 4, topY - 5, std::max(1, size * npc.hp / 200), 4}, 210, 65, 55, 245);
 
-            // 近距離 NPC 顯示自己的 AI 思考，而不是所有人共用「...」。
+            // 近距離 NPC 顯示自己的中文 AI 思考，不顯示內部編碼。
             if (distance < 9.0f && size >= 18) {
-                const bool seekingEmperor = std::abs(npc.goal.x - static_cast<int>(std::round(worldX_))) <= 1 &&
-                                             std::abs(npc.goal.z - static_cast<int>(std::round(worldY_))) <= 1;
-                std::string thought;
-                if (npc.energy < 0.25f) thought = "REST";
-                else if (npc.kind == NpcKind::Rebel) thought = "REBEL";
-                else if (seekingEmperor) thought = "SEEK KING";
-                else if (npc.kind == NpcKind::Guard) thought = "PATROL";
-                else if (npc.kind == NpcKind::Official) thought = "REPORT";
-                else if (npc.mood < 45) thought = "UNEASY";
-                else if ((npc.brainSeed & 1u) == 0) thought = "WORK";
-                else thought = "WANDER";
-                const std::string label = "AI " + std::to_string(npc.brainSeed % 1000u) + " " + thought;
-                const int bubbleW = std::clamp(static_cast<int>(label.size()) * 6 + 14, 58, 158);
-                const int bubbleH = std::max(18, size / 2);
+                int dialogueIndex = 5;
+                if (npc.energy < 0.25f) dialogueIndex = 2;
+                else if (npc.kind == NpcKind::Rebel) dialogueIndex = 6;
+                else if (seekingEmperor) dialogueIndex = 1;
+                else if (npc.kind == NpcKind::Guard) dialogueIndex = 0;
+                else if (npc.kind == NpcKind::Official) dialogueIndex = 4;
+                else if (npc.mood < 45) dialogueIndex = 3;
+                const int bubbleW = 220;
+                const int bubbleH = 38;
                 const int bubbleX = sx + size / 3;
                 const int bubbleY = std::max(18, topY - bubbleH - 12);
                 fill({bubbleX, bubbleY, bubbleW, bubbleH}, 248, 244, 224, 235);
                 fill({bubbleX - 5, bubbleY + bubbleH - 3, 8, 7}, 248, 244, 224, 235);
-                drawTinyText(bubbleX + 7, bubbleY + std::max(3, (bubbleH - 7) / 2), label, 1, 42, 58, 66);
+                dialogue_.render(renderer_, dialogueIndex, bubbleX, bubbleY);
             }
         }
 

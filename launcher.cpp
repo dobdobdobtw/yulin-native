@@ -65,6 +65,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     std::wstring command = Quote(powershell) + L" -NoLogo -NoProfile -NonInteractive "
                             L"-ExecutionPolicy Bypass -File " + Quote(script) +
                             L" -GameExe yulin_game.exe";
+    MessageBoxW(nullptr,
+                L"正在連線檢查御臨天下最新版本，請稍候。\n\n更新完成後會顯示實際同步的版本號。",
+                L"御臨天下更新器",
+                MB_OK | MB_ICONINFORMATION);
     DWORD exitCode = 1;
     if (RunAndWait(powershell, command, root, exitCode) && exitCode == 0) return 0;
 
