@@ -23,6 +23,7 @@ public:
     void render(SDL_Renderer* renderer, int width, int height, int horizon,
                 float cameraX, float cameraZ, float yaw, float pitch, float fov) const;
     void resolvePlayerCollision(float& worldX, float& worldZ, float radius = 0.32f) const;
+    const std::vector<HouseDefinition>& all() const { return houses_; }
 
 private:
     std::vector<HouseDefinition> houses_;

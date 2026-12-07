@@ -69,6 +69,13 @@ public:
         if (!npcModel_.loadObj(renderer_, "assets/npc_citizen_textured.obj", "assets/npc_citizen_color.bmp")) {
             std::cerr << "NativeModel asset unavailable; NPC model fallback enabled.\n";
         }
+        if (!buildingModel_.loadObj(renderer_, "assets/ancient_realistic_building.obj",
+                                    "assets/ancient_realistic_building.bmp")) {
+            std::cerr << "Ancient building asset unavailable; legacy house renderer enabled.\n";
+        } else {
+            buildingModel_.setHumanoidPose(false);
+            buildingModel_.setMaxDistance(70.0f);
+        }
         if (!npcModel_.loadAnimation("assets/npc_citizen_idle.anim", false)) {
             std::cerr << "NPC idle animation unavailable; using native fallback pose.\n";
         }
@@ -171,12 +178,14 @@ private:
     NativeGround ground_;
     NativeHouses houses_;
     NativeModel npcModel_;
+    NativeModel buildingModel_;
     NativeDialogue dialogue_;
 
     void shutdown() {
         ground_.shutdown();
         sky_.shutdown();
         npcModel_.shutdown();
+        buildingModel_.shutdown();
         if (renderer_) SDL_DestroyRenderer(renderer_);
         if (window_) SDL_DestroyWindow(window_);
         renderer_ = nullptr;
@@ -432,7 +441,20 @@ private:
         // 地面是以世界座標建立的 3D 格網，不再把整張 BMP 當成固定 2D 背景。
         // 皇帝移動與轉身時，深度、透視、地形起伏和材質 UV 都會正確更新。
         ground_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, pitch_, fov);
-        houses_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, pitch_, fov);
+        if (buildingModel_.loaded()) {
+            for (std::size_t i = 0; i < houses_.all().size(); ++i) {
+                const auto& house = houses_.all()[i];
+                // 原始生成 mesh 已在本地座標以 y=0 為底；以房屋總高度
+                // 統一縮放，保留每棟街廓的真實比例與不同朝向。
+                const float yawOffset = (static_cast<float>(i % 3) - 1.0f) * 0.035f;
+                buildingModel_.render(renderer_, width, height, horizon, fov,
+                                      worldX_, worldY_, yaw_, pitch_, house.centerX, house.centerZ,
+                                      yawOffset, 255, 255, 255, 0, sceneTime,
+                                      house.wallHeight + house.roofHeight);
+            }
+        } else {
+            houses_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, pitch_, fov);
+        }
 
         // 300 名 NPC 的 AI 全部保留，但完整材質模型只交給最近的一批角色。
         // SDL2 原生渲染器是單執行緒提交；若 300 人同時展開 4,851 面，

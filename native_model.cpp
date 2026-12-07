@@ -139,7 +139,7 @@ void NativeModel::shutdown() {
 void NativeModel::render(SDL_Renderer* renderer, int width, int height, int horizon, float fov,
                          float cameraX, float cameraY, float yaw, float pitch, float modelX, float modelY,
                          float modelYaw, Uint8 r, Uint8 g, Uint8 b,
-                         int animationMode, float timeSeconds) const {
+                         int animationMode, float timeSeconds, float worldHeight) const {
     if (!renderer || !loaded() || maxY_ <= minY_) return;
     const float forwardX = std::sin(yaw);
     const float forwardY = -std::cos(yaw);
@@ -151,10 +151,10 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
     const float dy = modelY - cameraY;
     const float depth = dx * forwardX + dy * forwardY;
     constexpr float modelNearClip = 0.75f;
-    if (depth <= modelNearClip || depth > 28.0f) return;
+    if (depth <= modelNearClip || depth > maxDistance_) return;
     const float lateral = dx * rightX + dy * rightY;
     const float projection = static_cast<float>(height) * 0.44f;
-    const float modelScale = 1.72f / (maxY_ - minY_);
+    const float modelScale = worldHeight / (maxY_ - minY_);
     (void)horizon;
     const AnimationClip* clip = nullptr;
     if (animationMode == 2 && walkClip_.frameCount > 0) clip = &walkClip_;
@@ -227,7 +227,7 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             localZ = clip->frames[offset + 2] * modelScale;
         }
         const float normalizedY = (v.y - minY_) / (maxY_ - minY_);
-        if (!skeletalAnimation && normalizedY > 0.43f && normalizedY < 0.76f && std::abs(localX) > 0.11f) {
+        if (humanoidPose_ && !skeletalAnimation && normalizedY > 0.43f && normalizedY < 0.76f && std::abs(localX) > 0.11f) {
             const float side = localX < 0.0f ? -1.0f : 1.0f;
             const float outer = std::abs(localX) - 0.11f;
             localX = side * (0.11f + outer * 0.28f);
