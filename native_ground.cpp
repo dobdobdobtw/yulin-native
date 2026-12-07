@@ -62,19 +62,26 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
         width <= 0 || height <= 0) return;
 
     (void)horizon;
-    if (!rasterTexture_ || rasterWidth_ != width || rasterHeight_ != height) {
+    // 地面射線是 CPU 每像素工作；用 75% 內部解析度再由 SDL 線性放大，
+    // 可減少約 44% 射線與材質取樣，同時保持世界座標投影與無裂縫結構。
+    const int targetWidth = std::max(320, width * 3 / 4);
+    const int targetHeight = std::max(180, height * 3 / 4);
+    if (!rasterTexture_ || rasterWidth_ != targetWidth || rasterHeight_ != targetHeight) {
         if (rasterTexture_) SDL_DestroyTexture(rasterTexture_);
         rasterTexture_ = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                           SDL_TEXTUREACCESS_STREAMING, width, height);
-        rasterWidth_ = width;
-        rasterHeight_ = height;
-        rasterPixels_.resize(static_cast<std::size_t>(width) * height);
-        if (rasterTexture_) SDL_SetTextureBlendMode(rasterTexture_, SDL_BLENDMODE_BLEND);
+                                           SDL_TEXTUREACCESS_STREAMING, targetWidth, targetHeight);
+        rasterWidth_ = targetWidth;
+        rasterHeight_ = targetHeight;
+        rasterPixels_.resize(static_cast<std::size_t>(targetWidth) * targetHeight);
+        if (rasterTexture_) {
+            SDL_SetTextureBlendMode(rasterTexture_, SDL_BLENDMODE_NONE);
+            SDL_SetTextureScaleMode(rasterTexture_, SDL_ScaleModeLinear);
+        }
     }
     if (!rasterTexture_) return;
 
     constexpr float cameraHeight = 1.75f;
-    const float projection = static_cast<float>(height) * 0.46f;
+    const float projection = static_cast<float>(rasterHeight_) * 0.46f;
     const float pitchCos = std::cos(pitch);
     const float pitchSin = std::sin(pitch);
     const float yawSin = std::sin(yaw);
@@ -83,11 +90,11 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
 
     // 先讓天空背景透過；每個命中的像素再由 y=0 世界平面覆蓋。
     std::fill(rasterPixels_.begin(), rasterPixels_.end(), 0u);
-    for (int py = 0; py < height; ++py) {
-        const float cameraVertical = (height * 0.5f - (static_cast<float>(py) + 0.5f)) / projection;
-        for (int px = 0; px < width; ++px) {
+    for (int py = 0; py < rasterHeight_; ++py) {
+        const float cameraVertical = (rasterHeight_ * 0.5f - (static_cast<float>(py) + 0.5f)) / projection;
+        for (int px = 0; px < rasterWidth_; ++px) {
             const float cameraLateral =
-                (((static_cast<float>(px) + 0.5f) / width) * 2.0f - 1.0f) * tanHalfFov;
+                (((static_cast<float>(px) + 0.5f) / rasterWidth_) * 2.0f - 1.0f) * tanHalfFov;
 
             // Camera-space ray: depth=1, lateral=right, vertical=up.
             // The vertical basis follows the same pitch convention as the other
@@ -105,7 +112,7 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
             const float v = hitZ / 60.0f - std::floor(hitZ / 60.0f);
             const int tx = std::clamp(static_cast<int>(u * sourceWidth_), 0, sourceWidth_ - 1);
             const int ty = std::clamp(static_cast<int>(v * sourceHeight_), 0, sourceHeight_ - 1);
-            rasterPixels_[static_cast<std::size_t>(py) * width + px] =
+            rasterPixels_[static_cast<std::size_t>(py) * rasterWidth_ + px] =
                 sourcePixels_[static_cast<std::size_t>(ty) * sourceWidth_ + tx] | 0xFF000000u;
         }
     }
@@ -113,13 +120,14 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     void* pixels = nullptr;
     int pitchBytes = 0;
     if (SDL_LockTexture(rasterTexture_, nullptr, &pixels, &pitchBytes) == 0) {
-        for (int y = 0; y < height; ++y) {
+        for (int y = 0; y < rasterHeight_; ++y) {
             std::memcpy(static_cast<std::uint8_t*>(pixels) + y * pitchBytes,
-                        rasterPixels_.data() + static_cast<std::size_t>(y) * width,
-                        static_cast<std::size_t>(width) * sizeof(std::uint32_t));
+                        rasterPixels_.data() + static_cast<std::size_t>(y) * rasterWidth_,
+                        static_cast<std::size_t>(rasterWidth_) * sizeof(std::uint32_t));
         }
         SDL_UnlockTexture(rasterTexture_);
-        SDL_RenderCopy(renderer, rasterTexture_, nullptr, nullptr);
+        const SDL_Rect destination{0, 0, width, height};
+        SDL_RenderCopy(renderer, rasterTexture_, nullptr, &destination);
     }
 }
 

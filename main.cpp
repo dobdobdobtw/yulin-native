@@ -459,7 +459,9 @@ private:
             // 讓前方 NPC 正確遮住後方 NPC，而不是產生穿透感。
             return adx * adx + ady * ady > bdx * bdx + bdy * bdy;
         });
-        constexpr std::size_t MaxDetailedNpcModels = 72;
+        // 索引幾何已降低單名 NPC 成本；再限制近距離完整模型數，避免
+        // 大量角色同時進入視野時單幀幾何提交突然爆量。
+        constexpr std::size_t MaxDetailedNpcModels = 48;
         if (detailedNpcs.size() > MaxDetailedNpcModels) detailedNpcs.resize(MaxDetailedNpcModels);
 
         int dialogueCount = 0;
@@ -505,7 +507,7 @@ private:
         // 第一人稱保持純 3D 畫面：不繪製準星、手臂、武器、血條或 HUD；
         // 將 pitch 與極端角度保護狀態放在視窗標題，方便定位投影問題。
         const bool extremePitch = std::abs(pitch_) > 1.0f;
-        SDL_SetWindowTitle(window_, ("御臨天下 v0.9.50 NPC-PERF | pitch=" + std::to_string(pitch_) +
+        SDL_SetWindowTitle(window_, ("御臨天下 v0.9.51 PERF-STABLE | pitch=" + std::to_string(pitch_) +
                                     (extremePitch ? " | ground-guard=ON" : " | ground-guard=OFF")).c_str());
         SDL_RenderPresent(renderer_);
     }
