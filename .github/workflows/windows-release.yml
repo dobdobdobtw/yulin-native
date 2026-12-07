@@ -58,7 +58,7 @@ jobs:
             -std=c++20 -O2 -Wall -Wextra -pedantic `
             -DSDL_MAIN_HANDLED -mwindows -static-libgcc -static-libstdc++ `
             -I (Join-Path $env:SDL_ROOT 'include') `
-            main.cpp native_gameplay.cpp native_rules.cpp native_city.cpp native_crowd.cpp native_dialogue.cpp native_emperor.cpp native_camera.cpp native_ui.cpp native_renderer.cpp native_services.cpp native_sky.cpp native_ground.cpp native_houses.cpp native_model.cpp `
+            main.cpp native_gameplay.cpp native_rules.cpp native_city.cpp native_crowd.cpp native_dialogue.cpp native_emperor.cpp native_camera.cpp native_ui.cpp native_renderer.cpp native_services.cpp native_sky.cpp native_ground.cpp native_houses.cpp native_model.cpp native_pbr.cpp `
             -L (Join-Path $env:SDL_ROOT 'lib') -lSDL2 `
             -o (Join-Path (Resolve-Path build-release) 'yulin_game.exe')
           & $cxx `
@@ -81,7 +81,7 @@ jobs:
           Copy-Item build-release\yulin_game.exe $package\yulin_game.exe
           Copy-Item build-release\libwinpthread-1.dll $package\libwinpthread-1.dll
           Copy-Item (Join-Path $env:SDL_ROOT 'bin\SDL2.dll') $package\SDL2.dll
-          Copy-Item launcher.ps1, launcher.cmd, README_WINDOWS.md $package
+          Copy-Item launcher.ps1, launcher.cmd, start-pbr.cmd, README_WINDOWS.md $package
           New-Item -ItemType Directory -Force $package\assets | Out-Null
           Copy-Item assets\sky_realistic.bmp $package\assets\sky_realistic.bmp
           Copy-Item assets\ground_realistic.bmp $package\assets\ground_realistic.bmp
@@ -98,6 +98,9 @@ jobs:
           Copy-Item assets\ancient_realistic_building.obj $package\assets\ancient_realistic_building.obj
           Copy-Item assets\ancient_realistic_building.bmp $package\assets\ancient_realistic_building.bmp
           Copy-Item assets\ancient_realistic_building.glb $package\assets\ancient_realistic_building.glb
+          Copy-Item assets\ancient_realistic_building_basecolor.bmp $package\assets\ancient_realistic_building_basecolor.bmp
+          Copy-Item assets\ancient_realistic_building_normal.bmp $package\assets\ancient_realistic_building_normal.bmp
+          Copy-Item assets\ancient_realistic_building_orm.bmp $package\assets\ancient_realistic_building_orm.bmp
           New-Item -ItemType Directory -Force $package\assets\dialogue | Out-Null
           Copy-Item assets\dialogue\*.bmp $package\assets\dialogue\
           "https://github.com/${env:PUBLIC_RELEASE_REPO}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8

@@ -11,7 +11,8 @@ namespace yulin {
 class NativeModel {
 public:
     ~NativeModel();
-    bool loadObj(SDL_Renderer* renderer, const char* path, const char* texturePath);
+    bool loadObj(SDL_Renderer* renderer, const char* path, const char* texturePath,
+                 bool splitUvSeams = false);
     bool loadAnimation(const char* path, bool walkingClip);
     void shutdown();
     void setHumanoidPose(bool enabled) { humanoidPose_ = enabled; }

@@ -14,7 +14,8 @@ namespace yulin {
 
 NativeModel::~NativeModel() { shutdown(); }
 
-bool NativeModel::loadObj(SDL_Renderer* renderer, const char* path, const char* texturePath) {
+bool NativeModel::loadObj(SDL_Renderer* renderer, const char* path, const char* texturePath,
+                          bool splitUvSeams) {
     shutdown();
     vertices_.clear();
     triangles_.clear();
@@ -66,6 +67,24 @@ bool NativeModel::loadObj(SDL_Renderer* renderer, const char* path, const char* 
                 }
             }
             if (valid && indices[0] >= 0 && indices[1] >= 0 && indices[2] >= 0) {
+                if (splitUvSeams) {
+                    // OBJ 允許同一位置頂點在不同面使用不同 UV。若直接把
+                    // UV 寫回共享頂點，建築的屋簷與牆面會互相覆寫貼圖座標，
+                    // 造成材質拉伸、混色；建築載入時把每個面角拆成獨立頂點。
+                    std::array<int, 3> splitIndices{};
+                    for (int i = 0; i < 3; ++i) {
+                        Vertex copy = vertices_[indices[i]];
+                        if (uvIndices[i] >= 0 && uvIndices[i] < static_cast<int>(uv.size())) {
+                            copy.u = uv[uvIndices[i]][0];
+                            copy.v = uv[uvIndices[i]][1];
+                            hasUV_ = true;
+                        }
+                        splitIndices[i] = static_cast<int>(vertices_.size());
+                        vertices_.push_back(copy);
+                    }
+                    triangles_.push_back({splitIndices[0], splitIndices[1], splitIndices[2]});
+                    continue;
+                }
                 triangles_.push_back({indices[0], indices[1], indices[2]});
                 for (int i = 0; i < 3; ++i) {
                     if (uvIndices[i] >= 0 && uvIndices[i] < static_cast<int>(uv.size()) && indices[i] < static_cast<int>(vertices_.size())) {

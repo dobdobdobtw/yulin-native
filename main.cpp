@@ -6,6 +6,7 @@
 #include "native_ground.hpp"
 #include "native_houses.hpp"
 #include "native_model.hpp"
+#include "native_pbr.hpp"
 #include "native_sky.hpp"
 #ifdef _WIN32
 #include <windows.h>
@@ -14,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <random>
 #include <string>
@@ -22,6 +24,37 @@
 namespace yulin {
 
 struct Vec2 { int x{}; int y{}; };
+
+namespace {
+using Mat4 = NativePbrRenderer::Matrix4;
+Mat4 pbrPerspective(float fovy, float aspect, float nearPlane, float farPlane) {
+    Mat4 m{};
+    const float f = 1.0f / std::tan(fovy * 0.5f);
+    m[0] = f / aspect; m[5] = f;
+    m[10] = (farPlane + nearPlane) / (nearPlane - farPlane);
+    m[11] = -1.0f; m[14] = (2.0f * farPlane * nearPlane) / (nearPlane - farPlane);
+    return m;
+}
+Mat4 pbrView(float x, float y, float z, float yaw, float pitch) {
+    const float cy=std::cos(yaw), sy=std::sin(yaw), cp=std::cos(pitch), sp=std::sin(pitch);
+    const float fx=sy*cp, fy=sp, fz=-cy*cp;
+    const float rx=cy, ry=0.0f, rz=sy;
+    const float ux=-sy*sp, uy=cp, uz=cy*sp;
+    Mat4 m{};
+    m[0]=rx; m[1]=ux; m[2]=-fx; m[3]=0;
+    m[4]=ry; m[5]=uy; m[6]=-fy; m[7]=0;
+    m[8]=rz; m[9]=uz; m[10]=-fz; m[11]=0;
+    m[12]=-(rx*x+ry*y+rz*z); m[13]=-(ux*x+uy*y+uz*z); m[14]=fx*x+fy*y+fz*z; m[15]=1;
+    return m;
+}
+Mat4 pbrModel(float x, float y, float z, float scale, float yaw) {
+    const float c=std::cos(yaw), s=std::sin(yaw);
+    Mat4 m{}; m[0]=c*scale; m[1]=0; m[2]=-s*scale; m[3]=0;
+    m[4]=0; m[5]=scale; m[6]=0; m[7]=0;
+    m[8]=s*scale; m[9]=0; m[10]=c*scale; m[11]=0;
+    m[12]=x; m[13]=y; m[14]=z; m[15]=1; return m;
+}
+}
 
 class NativeGame {
 public:
@@ -43,21 +76,41 @@ public:
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
         // 效能測試模式：不讓 SDL2 先被固定 60 FPS 的 VSync 卡住。
         SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");
-        window_ = SDL_CreateWindow(
-            "御臨天下 | C++ SDL2 Native Engine",
-            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
-            SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
-        if (!window_) {
-            std::cerr << "SDL_CreateWindow failed: " << SDL_GetError() << '\n';
-            return false;
+        pbrMode_ = std::getenv("YULIN_PBR_BUILDING") && std::string(std::getenv("YULIN_PBR_BUILDING")) == "1";
+        auto createWindow = [&](Uint32 flags) {
+            return SDL_CreateWindow("御臨天下 | C++ SDL2 Native Engine", SDL_WINDOWPOS_CENTERED,
+                                    SDL_WINDOWPOS_CENTERED, 1280, 720, flags);
+        };
+        if (pbrMode_) {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+            SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+            window_ = createWindow(SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL);
+            glContext_ = window_ ? SDL_GL_CreateContext(window_) : nullptr;
+            if (!window_ || !glContext_ || !pbr_.init(window_) ||
+                !pbr_.loadObjWithMaps("assets/ancient_realistic_building.obj",
+                                      "assets/ancient_realistic_building_basecolor.bmp",
+                                      "assets/ancient_realistic_building_normal.bmp",
+                                      "assets/ancient_realistic_building_orm.bmp")) {
+                std::cerr << "PBR mode unavailable; falling back to SDL_Renderer: " << SDL_GetError() << '\n';
+                pbr_.shutdown();
+                if (glContext_) { SDL_GL_DeleteContext(glContext_); }
+                glContext_ = nullptr;
+                if (window_) { SDL_DestroyWindow(window_); }
+                window_ = nullptr;
+                pbrMode_ = false;
+            }
         }
-        renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_ACCELERATED);
-        if (!renderer_) renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_SOFTWARE);
-        if (!renderer_) {
-            std::cerr << "SDL_CreateRenderer failed: " << SDL_GetError() << '\n';
-            return false;
+        if (!pbrMode_) {
+            window_ = createWindow(SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
+            if (!window_) { std::cerr << "SDL_CreateWindow failed: " << SDL_GetError() << '\n'; return false; }
+            renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_ACCELERATED);
+            if (!renderer_) renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_SOFTWARE);
+            if (!renderer_) { std::cerr << "SDL_CreateRenderer failed: " << SDL_GetError() << '\n'; return false; }
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         }
-        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        if (!pbrMode_) {
         if (!sky_.load(renderer_, "assets/sky_realistic.bmp")) {
             std::cerr << "NativeSky asset unavailable; using procedural fallback: " << SDL_GetError() << '\n';
         }
@@ -70,7 +123,7 @@ public:
             std::cerr << "NativeModel asset unavailable; NPC model fallback enabled.\n";
         }
         if (!buildingModel_.loadObj(renderer_, "assets/ancient_realistic_building.obj",
-                                    "assets/ancient_realistic_building.bmp")) {
+                                    "assets/ancient_realistic_building.bmp", true)) {
             std::cerr << "Ancient building asset unavailable; legacy house renderer enabled.\n";
         } else {
             buildingModel_.setHumanoidPose(false);
@@ -84,6 +137,7 @@ public:
         }
         if (!dialogue_.load(renderer_)) {
             std::cerr << "NativeDialogue assets unavailable; thought bubbles will be blank.\n";
+        }
         }
         // 先讓視窗取得正常鍵盤焦點；點擊視窗後才捕捉滑鼠，避免 Windows 啟動時鍵盤輸入被搶走。
         SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -153,6 +207,9 @@ public:
 private:
     SDL_Window* window_{nullptr};
     SDL_Renderer* renderer_{nullptr};
+    SDL_GLContext glContext_{nullptr};
+    bool pbrMode_{false};
+    NativePbrRenderer pbr_;
     Vec2 emperor_{15, 7};
     int day_{1};
     int turn_{0};
@@ -186,10 +243,11 @@ private:
         sky_.shutdown();
         npcModel_.shutdown();
         buildingModel_.shutdown();
+        pbr_.shutdown();
+        if (glContext_) SDL_GL_DeleteContext(glContext_);
         if (renderer_) SDL_DestroyRenderer(renderer_);
         if (window_) SDL_DestroyWindow(window_);
-        renderer_ = nullptr;
-        window_ = nullptr;
+        glContext_ = nullptr; renderer_ = nullptr; window_ = nullptr;
         SDL_Quit();
     }
 
@@ -432,6 +490,25 @@ private:
 
     void render(float /*dt*/) {
         int width = 1280, height = 720;
+        if (pbrMode_) {
+            SDL_GL_GetDrawableSize(window_, &width, &height);
+            const float aspect = static_cast<float>(width) / std::max(1, height);
+            const auto view = pbrView(worldX_, 1.75f, worldY_, yaw_, pitch_);
+            const auto projection = pbrPerspective(1.12f, aspect, 0.08f, 220.0f);
+            glClearColor(0.07f, 0.13f, 0.22f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            for (std::size_t i = 0; i < houses_.all().size(); ++i) {
+                const auto& house = houses_.all()[i];
+                const float scale = std::max(4.8f, house.wallHeight + house.roofHeight) * 1.15f;
+                // 原始 GLB 的 y bounds 約為 [-0.353, 0.353]；平移半高後
+                // 才能讓封閉 mesh 的最低點精確落在世界地面 y=0。
+                pbr_.render(view, projection, pbrModel(house.centerX, 0.353f * scale, house.centerZ,
+                                                        scale, (i % 2) ? 0.08f : -0.08f),
+                            width, height, {worldX_, 1.75f, worldY_}, {-0.4f, -1.0f, -0.3f});
+            }
+            SDL_GL_SwapWindow(window_);
+            return;
+        }
         SDL_GetWindowSize(window_, &width, &height);
         const float fov = 1.12f;
         const int horizon = height / 2 - static_cast<int>(pitch_ * height * 0.34f);

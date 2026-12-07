@@ -7,11 +7,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(yulin_native WIN32
     main.cpp native_gameplay.cpp native_rules.cpp native_city.cpp native_crowd.cpp
-    native_dialogue.cpp native_emperor.cpp native_camera.cpp native_ui.cpp native_renderer.cpp native_services.cpp native_sky.cpp native_ground.cpp native_model.cpp)
+    native_dialogue.cpp native_emperor.cpp native_camera.cpp native_ui.cpp native_renderer.cpp native_services.cpp native_sky.cpp native_ground.cpp native_houses.cpp native_model.cpp native_pbr.cpp)
 target_compile_definitions(yulin_native PRIVATE SDL_MAIN_HANDLED)
 target_compile_options(yulin_native PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-pedantic>)
 
 find_package(SDL2 CONFIG QUIET)
+find_package(OpenGL QUIET)
 if(TARGET SDL2::SDL2)
     target_link_libraries(yulin_native PRIVATE SDL2::SDL2)
 elseif(DEFINED SDL2_ROOT)
@@ -26,6 +27,10 @@ elseif(DEFINED SDL2_ROOT)
     target_link_libraries(yulin_native PRIVATE "${SDL2_LIBRARY}")
 else()
     message(FATAL_ERROR "SDL2 not found. Install SDL2 with vcpkg or pass -DSDL2_ROOT=C:/path/to/SDL2-devel.")
+endif()
+
+if(OpenGL_FOUND)
+    target_link_libraries(yulin_native PRIVATE OpenGL::GL)
 endif()
 
 if(MSVC)
