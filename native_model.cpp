@@ -18,10 +18,12 @@ bool NativeModel::loadObj(SDL_Renderer* renderer, const char* path, const char* 
     shutdown();
     vertices_.clear();
     triangles_.clear();
-    renderOrder_.clear();
-    renderOrderYaw_ = 1000.0f;
-    renderOrderFrame_ = static_cast<std::size_t>(-1);
-    renderOrderAnimationMode_ = -1;
+    for (auto& bucket : renderOrderBuckets_) {
+        bucket.order.clear();
+        bucket.frame = static_cast<std::size_t>(-1);
+        bucket.animationMode = -1;
+        bucket.relativeYaw = 1000.0f;
+    }
     hasUV_ = false;
     idleClip_ = {};
     walkClip_ = {};
@@ -123,10 +125,12 @@ void NativeModel::shutdown() {
     texture_ = nullptr;
     vertices_.clear();
     triangles_.clear();
-    renderOrder_.clear();
-    renderOrderYaw_ = 1000.0f;
-    renderOrderFrame_ = static_cast<std::size_t>(-1);
-    renderOrderAnimationMode_ = -1;
+    for (auto& bucket : renderOrderBuckets_) {
+        bucket.order.clear();
+        bucket.frame = static_cast<std::size_t>(-1);
+        bucket.animationMode = -1;
+        bucket.relativeYaw = 1000.0f;
+    }
     hasUV_ = false;
     idleClip_ = {};
     walkClip_ = {};
@@ -161,36 +165,47 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
         : 0;
     const bool skeletalAnimation = clip != nullptr;
 
-    // 同一幀所有 NPC 使用相同相機方向，因此模型內部三角面順序也相同。
-    // 只在視角改變時排序一次，避免每名 NPC 重複排序 4,851 個三角面。
-    if (renderOrder_.size() != triangles_.size() || std::abs(renderOrderYaw_ - yaw) > 0.00001f ||
-        renderOrderFrame_ != frame || renderOrderAnimationMode_ != animationMode) {
-        renderOrder_.resize(triangles_.size());
-        for (std::size_t i = 0; i < renderOrder_.size(); ++i) renderOrder_[i] = i;
-        std::sort(renderOrder_.begin(), renderOrder_.end(), [&](std::size_t lhs, std::size_t rhs) {
+    // 每個 NPC 的 modelYaw 不同，排序必須使用旋轉後的世界深度。
+    // 以相對相機朝向分成 24 個 15 度桶，避免 300 名 NPC 每幀各自排序全部面片。
+    constexpr float TwoPi = 6.283185307f;
+    float relativeYaw = std::fmod(modelYaw - yaw, TwoPi);
+    if (relativeYaw < 0.0f) relativeYaw += TwoPi;
+    const int bucketIndex = std::clamp(static_cast<int>(relativeYaw / TwoPi * RenderOrderBucketCount),
+                                       0, RenderOrderBucketCount - 1);
+    auto& orderBucket = renderOrderBuckets_[bucketIndex];
+    if (orderBucket.order.size() != triangles_.size() || orderBucket.frame != frame ||
+        orderBucket.animationMode != animationMode) {
+        orderBucket.order.resize(triangles_.size());
+        for (std::size_t i = 0; i < orderBucket.order.size(); ++i) orderBucket.order[i] = i;
+        orderBucket.relativeYaw = relativeYaw;
+        // 將相機暫時視為 yaw=0；深度只取模型相對相機的角度。
+        const float orderSin = std::sin(orderBucket.relativeYaw);
+        const float orderCos = std::cos(orderBucket.relativeYaw);
+        std::sort(orderBucket.order.begin(), orderBucket.order.end(), [&](std::size_t lhs, std::size_t rhs) {
             const auto depth = [&](std::size_t index) {
                 const auto& triangle = triangles_[index];
-                auto localDepth = [&](int vertexIndex) {
-                    if (!skeletalAnimation) {
-                        const auto& vertex = vertices_[vertexIndex];
-                        return vertex.x * forwardX + vertex.z * forwardY;
+                const auto localDepth = [&](int vertexIndex) {
+                    float localX = vertices_[vertexIndex].x;
+                    float localZ = vertices_[vertexIndex].z;
+                    if (skeletalAnimation) {
+                        const std::size_t offset = (frame * clip->vertexCount +
+                                                    static_cast<std::size_t>(vertexIndex)) * 3;
+                        localX = clip->frames[offset];
+                        localZ = clip->frames[offset + 2];
                     }
-                    const std::size_t offset = (frame * clip->vertexCount +
-                                                static_cast<std::size_t>(vertexIndex)) * 3;
-                    return clip->frames[offset] * forwardX + clip->frames[offset + 2] * forwardY;
+                    return localX * orderSin + localZ * orderCos;
                 };
                 return (localDepth(triangle.a) + localDepth(triangle.b) + localDepth(triangle.c)) / 3.0f;
             };
             return depth(lhs) > depth(rhs);
         });
-        renderOrderYaw_ = yaw;
-        renderOrderFrame_ = frame;
-        renderOrderAnimationMode_ = animationMode;
+        orderBucket.frame = frame;
+        orderBucket.animationMode = animationMode;
     }
     static thread_local std::vector<SDL_Vertex> batch;
     batch.clear();
     if (batch.capacity() < triangles_.size() * 3) batch.reserve(triangles_.size() * 3);
-    for (const std::size_t orderIndex : renderOrder_) {
+    for (const std::size_t orderIndex : orderBucket.order) {
         const auto& triangle = triangles_[orderIndex];
         const int ids[3] = {triangle.a, triangle.b, triangle.c};
         SDL_Vertex screen[3]{};

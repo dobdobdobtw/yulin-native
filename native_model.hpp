@@ -35,10 +35,15 @@ private:
         std::size_t frameCount{0};
         float duration{0.0f};
     } idleClip_, walkClip_;
-    mutable std::vector<std::size_t> renderOrder_;
-    mutable float renderOrderYaw_{1000.0f};
-    mutable std::size_t renderOrderFrame_{static_cast<std::size_t>(-1)};
-    mutable int renderOrderAnimationMode_{-1};
+    // SDL2 沒有 depth buffer；每個 NPC 的 modelYaw 不同，不能共用同一份面片順序。
+    struct RenderOrderBucket {
+        std::vector<std::size_t> order;
+        std::size_t frame{static_cast<std::size_t>(-1)};
+        int animationMode{-1};
+        float relativeYaw{1000.0f};
+    };
+    static constexpr int RenderOrderBucketCount = 24;
+    mutable std::array<RenderOrderBucket, RenderOrderBucketCount> renderOrderBuckets_{};
 };
 
 } // namespace yulin
