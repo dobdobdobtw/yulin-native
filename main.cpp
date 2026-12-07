@@ -462,6 +462,7 @@ private:
         constexpr std::size_t MaxDetailedNpcModels = 72;
         if (detailedNpcs.size() > MaxDetailedNpcModels) detailedNpcs.resize(MaxDetailedNpcModels);
 
+        int dialogueCount = 0;
         for (const NativeNpc* npcPointer : detailedNpcs) {
             const auto& npc = *npcPointer;
             const float dx = npc.worldX - worldX_;
@@ -488,6 +489,15 @@ private:
             npcModel_.render(renderer_, width, height, horizon, fov, worldX_, worldY_, yaw_, pitch_,
                              npc.worldX, npc.worldZ, npc.facingYaw, 255, 255, 255,
                              animationMode, npc.animationTime + static_cast<float>(npc.brainSeed % 31u) * 0.13f);
+            // 思想泡泡是 NPC 的世界內容，不是第一人稱 HUD；只顯示近距離少數角色，
+            // 避免 300 名 NPC 同時把畫面完全遮住。素材本身包含中文文字，不顯示內部編碼。
+            if (distance <= 11.0f && dialogueCount < 8) {
+                const int dialogueIndex = static_cast<int>((npc.brainSeed >> 5) % 7u);
+                dialogue_.render(renderer_, dialogueIndex,
+                                 std::clamp(sx - 110, -219, width - 1),
+                                 std::max(4, topY - 42));
+                ++dialogueCount;
+            }
             (void)bodyLeft;
             (void)headSize;
         }
