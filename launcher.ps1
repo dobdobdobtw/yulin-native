@@ -62,6 +62,20 @@ function Show-UpdateFailureDialog([string]$reason) {
     }
 }
 
+function Show-UpdateSuccessDialog([string]$version) {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show(
+            "已同步御臨天下最新版本：v$version`r`n現在啟動的遊戲本體是 yulin_game.exe。",
+            "御臨天下更新完成",
+            [System.Windows.Forms.MessageBoxButtons]::OK,
+            [System.Windows.Forms.MessageBoxIcon]::Information
+        ) | Out-Null
+    } catch {
+        Log "無法顯示更新成功對話框：$($_.Exception.Message)"
+    }
+}
+
 try {
     Log "更新器啟動；入口資料夾=$root；遊戲=$GameExe"
     if ([string]::IsNullOrWhiteSpace($ManifestUrl) -and (Test-Path $urlFile)) {
@@ -95,7 +109,7 @@ try {
     New-Item $temp -ItemType Directory -Force | Out-Null
     $zip = Join-Path $temp "update.zip"
     Log "開始下載更新包：$($remote.package_url)"
-    Invoke-WebRequest -Uri (Get-CacheBustedUrl $remote.package_url) -OutFile $zip -TimeoutSec 90
+    Invoke-WebRequest -UseBasicParsing -Uri (Get-CacheBustedUrl $remote.package_url) -OutFile $zip -TimeoutSec 90
     if (-not [string]::IsNullOrWhiteSpace([string]$remote.sha256)) {
         $actualHash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($actualHash -ne ([string]$remote.sha256).ToLowerInvariant()) { throw "更新包 SHA-256 驗證失敗。" }
@@ -122,7 +136,9 @@ try {
         $source = Get-ChildItem $unpack -Filter $file -Recurse | Select-Object -First 1
         if ($source) { Copy-Item $source.FullName (Join-Path $root $file) -Force }
     }
-    Log "更新成功：$($local.version) -> $($remote.version)；遊戲本體已替換。"
+    $remote | ConvertTo-Json | Set-Content (Join-Path $root "last-update.json") -Encoding UTF8
+    Log "更新成功：$($local.version) -> $($remote.version)；遊戲本體與 assets 已替換。"
+    Show-UpdateSuccessDialog ([string]$remote.version)
     Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
 } catch {
     $failureReason = $_.Exception.Message
