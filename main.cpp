@@ -76,7 +76,10 @@ public:
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
         // 效能測試模式：不讓 SDL2 先被固定 60 FPS 的 VSync 卡住。
         SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");
-        pbrMode_ = std::getenv("YULIN_PBR_BUILDING") && std::string(std::getenv("YULIN_PBR_BUILDING")) == "1";
+        // 原生 GLB 建築是正式場景預設；只有明確設定 YULIN_PBR_BUILDING=0
+        // 才允許回到舊 SDL2 fallback，避免遊戲本體又顯示程序化原建築。
+        const char* pbrEnvironment = std::getenv("YULIN_PBR_BUILDING");
+        pbrMode_ = !pbrEnvironment || std::string(pbrEnvironment) != "0";
         auto createWindow = [&](Uint32 flags) {
             return SDL_CreateWindow("御臨天下 | C++ SDL2 Native Engine", SDL_WINDOWPOS_CENTERED,
                                     SDL_WINDOWPOS_CENTERED, 1280, 720, flags);
