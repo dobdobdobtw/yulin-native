@@ -101,12 +101,13 @@ SDL_Color shade(SDL_Color color, float factor) {
 
 NativeHouses::NativeHouses()
     : houses_{
-          {34.0f, 14.0f, 5.8f, 4.8f, 2.8f, 1.35f},
-          {43.0f, 19.0f, 5.8f, 4.8f, 2.8f, 1.35f},
-          {53.0f, 13.0f, 6.2f, 5.0f, 2.9f, 1.40f},
-          {62.0f, 22.0f, 5.8f, 4.8f, 2.8f, 1.35f},
-          {73.0f, 15.0f, 6.2f, 5.0f, 2.9f, 1.40f},
-          {82.0f, 28.0f, 5.8f, 4.8f, 2.8f, 1.35f}}
+          // 舊場景的六個方盒 footprint 已移除；以下是新的街廓配置。
+          {31.5f, 12.5f, 7.2f, 5.8f, 3.15f, 1.55f},
+          {42.5f, 19.0f, 7.0f, 5.6f, 3.05f, 1.48f},
+          {53.5f, 11.5f, 8.0f, 6.2f, 3.30f, 1.68f},
+          {63.5f, 22.0f, 7.4f, 5.8f, 3.20f, 1.58f},
+          {75.0f, 14.0f, 8.2f, 6.0f, 3.35f, 1.72f},
+          {84.5f, 28.0f, 7.6f, 6.2f, 3.25f, 1.62f}}
 {}
 
 void NativeHouses::render(SDL_Renderer* renderer, int width, int height, int horizon,
