@@ -62,7 +62,7 @@ jobs:
             -o (Join-Path (Resolve-Path build-release) 'yulin_game.exe')
           & $cxx `
             -std=c++20 -O2 -Wall -Wextra -pedantic `
-            -mwindows `
+            -mwindows -static-libgcc -static-libstdc++ `
             launcher.cpp `
             -o (Join-Path (Resolve-Path build-release) 'yulin_native.exe')
 
