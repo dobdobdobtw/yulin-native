@@ -12,8 +12,8 @@
 # Local Manus/browser artifacts
 /.manus/
 
-# SDL2 vendor archive; GitHub Actions downloads it during CI
-/third_party/*.zip
+# SDL2 vendor files; GitHub Actions downloads SDL2 during CI
+/third_party/
 
 # OS/editor files
 .DS_Store

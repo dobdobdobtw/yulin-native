@@ -51,7 +51,9 @@ jobs:
       - name: Build Windows x64 GUI executable
         run: |
           New-Item -ItemType Directory -Force build-release | Out-Null
-          & 'C:\msys64\mingw64\bin\g++.exe' `
+          $cxx = (Get-Command g++.exe -ErrorAction Stop).Source
+          Write-Host "Using compiler: $cxx"
+          & $cxx `
             -std=c++20 -O2 -Wall -Wextra -pedantic `
             -DSDL_MAIN_HANDLED -mwindows -static-libgcc -static-libstdc++ `
             -I (Join-Path $env:SDL_ROOT 'include') `
