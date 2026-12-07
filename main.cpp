@@ -105,9 +105,9 @@ public:
                 }
                 if (event.type == SDL_MOUSEMOTION && SDL_GetRelativeMouseMode()) {
                     yaw_ += static_cast<float>(event.motion.xrel) * 0.0035f;
-                    // 上下可從接近直上看到接近直下，總垂直視角約 172 度；
-                    // 保留極小安全邊界，避免投影在正上／正下時出現奇異翻轉。
-                    pitch_ = std::clamp(pitch_ + static_cast<float>(event.motion.yrel) * 0.0028f, -1.50f, 1.50f);
+                    // 上下仍保留約 155 度垂直視角；避開接近正上／正下
+                    // 的投影奇異角，避免 SDL2 geometry 產生水平裂縫。
+                    pitch_ = std::clamp(pitch_ + static_cast<float>(event.motion.yrel) * 0.0028f, -1.35f, 1.35f);
                 }
                 if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
                     if (!SDL_GetRelativeMouseMode()) {
