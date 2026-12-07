@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace yulin {
 
@@ -98,12 +99,17 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
     const float dx = modelX - cameraX;
     const float dy = modelY - cameraY;
     const float depth = dx * forwardX + dy * forwardY;
-    if (depth <= 0.35f) return;
+    if (depth <= 0.35f || depth > 28.0f) return;
     const float lateral = dx * rightX + dy * rightY;
     const float projection = static_cast<float>(height) * 0.44f;
     const float modelScale = 1.72f / (maxY_ - minY_);
     const float groundY = static_cast<float>(horizon) + projection / depth;
 
+    // 先把整個 NPC 的三角形放入一個連續 vertex buffer，最後只提交一次。
+    // 舊版每個三角形呼叫一次 SDL_RenderGeometry，300 名 NPC 會造成大量 draw call。
+    static thread_local std::vector<SDL_Vertex> batch;
+    batch.clear();
+    if (batch.capacity() < triangles_.size() * 3) batch.reserve(triangles_.size() * 3);
     for (const auto& triangle : triangles_) {
         const int ids[3] = {triangle.a, triangle.b, triangle.c};
         SDL_Vertex screen[3]{};
@@ -135,8 +141,14 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             screen[i].color = SDL_Color{static_cast<Uint8>(r * shade / 255), static_cast<Uint8>(g * shade / 255), static_cast<Uint8>(b * shade / 255), 255};
             screen[i].tex_coord = {v.u, v.v};
         }
-        if (visible) SDL_RenderGeometry(renderer, texture_ && hasUV_ ? texture_ : nullptr, screen, 3, nullptr, 0);
+        if (visible) {
+            batch.push_back(screen[0]);
+            batch.push_back(screen[1]);
+            batch.push_back(screen[2]);
+        }
     }
+    if (!batch.empty()) SDL_RenderGeometry(renderer, texture_ && hasUV_ ? texture_ : nullptr,
+                                           batch.data(), static_cast<int>(batch.size()), nullptr, 0);
 }
 
 } // namespace yulin
