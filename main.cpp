@@ -68,6 +68,12 @@ public:
         if (!npcModel_.loadObj(renderer_, "assets/npc_citizen_textured.obj", "assets/npc_citizen_color.bmp")) {
             std::cerr << "NativeModel asset unavailable; NPC model fallback enabled.\n";
         }
+        if (!npcModel_.loadAnimation("assets/npc_citizen_idle.anim", false)) {
+            std::cerr << "NPC idle animation unavailable; using native fallback pose.\n";
+        }
+        if (!npcModel_.loadAnimation("assets/npc_citizen_walk.anim", true)) {
+            std::cerr << "NPC walk animation unavailable; using native fallback pose.\n";
+        }
         if (!dialogue_.load(renderer_)) {
             std::cerr << "NativeDialogue assets unavailable; thought bubbles will be blank.\n";
         }

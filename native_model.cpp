@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace yulin {
@@ -18,6 +21,8 @@ bool NativeModel::loadObj(SDL_Renderer* renderer, const char* path, const char* 
     renderOrder_.clear();
     renderOrderYaw_ = 1000.0f;
     hasUV_ = false;
+    idleClip_ = {};
+    walkClip_ = {};
     std::ifstream input(path);
     if (!input) return false;
     std::string line;
@@ -82,6 +87,35 @@ bool NativeModel::loadObj(SDL_Renderer* renderer, const char* path, const char* 
     return loaded();
 }
 
+bool NativeModel::loadAnimation(const char* path, bool walkingClip) {
+    if (!path) return false;
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    char magic[4]{};
+    std::uint32_t version = 0;
+    std::uint32_t vertexCount = 0;
+    std::uint32_t frameCount = 0;
+    float duration = 0.0f;
+    input.read(magic, sizeof(magic));
+    input.read(reinterpret_cast<char*>(&version), sizeof(version));
+    input.read(reinterpret_cast<char*>(&vertexCount), sizeof(vertexCount));
+    input.read(reinterpret_cast<char*>(&frameCount), sizeof(frameCount));
+    input.read(reinterpret_cast<char*>(&duration), sizeof(duration));
+    if (std::memcmp(magic, "NANI", 4) != 0 || version != 1 ||
+        vertexCount != vertices_.size() || frameCount == 0 || duration <= 0.0f) return false;
+    AnimationClip clip;
+    clip.vertexCount = vertexCount;
+    clip.frameCount = frameCount;
+    clip.duration = duration;
+    clip.frames.resize(static_cast<std::size_t>(vertexCount) * frameCount * 3);
+    input.read(reinterpret_cast<char*>(clip.frames.data()),
+               static_cast<std::streamsize>(clip.frames.size() * sizeof(float)));
+    if (!input) return false;
+    if (walkingClip) walkClip_ = std::move(clip);
+    else idleClip_ = std::move(clip);
+    return true;
+}
+
 void NativeModel::shutdown() {
     if (texture_) SDL_DestroyTexture(texture_);
     texture_ = nullptr;
@@ -90,6 +124,8 @@ void NativeModel::shutdown() {
     renderOrder_.clear();
     renderOrderYaw_ = 1000.0f;
     hasUV_ = false;
+    idleClip_ = {};
+    walkClip_ = {};
 }
 
 void NativeModel::render(SDL_Renderer* renderer, int width, int height, int horizon, float fov,
@@ -109,6 +145,14 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
     const float projection = static_cast<float>(height) * 0.44f;
     const float modelScale = 1.72f / (maxY_ - minY_);
     const float groundY = static_cast<float>(horizon) + projection / depth;
+    const AnimationClip* clip = nullptr;
+    if (animationMode == 2 && walkClip_.frameCount > 0) clip = &walkClip_;
+    else if (idleClip_.frameCount > 0) clip = &idleClip_;
+    const std::size_t frame = clip
+        ? static_cast<std::size_t>(std::fmod(std::max(0.0f, timeSeconds), clip->duration) /
+                                   clip->duration * clip->frameCount) % clip->frameCount
+        : 0;
+    const bool skeletalAnimation = clip != nullptr;
 
     // 同一幀所有 NPC 使用相同相機方向，因此模型內部三角面順序也相同。
     // 只在視角改變時排序一次，避免每名 NPC 重複排序 4,851 個三角面。
@@ -141,11 +185,17 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             float localX = v.x * modelScale;
             float localY = (v.y - minY_) * modelScale;
             float localZ = v.z * modelScale;
+            if (skeletalAnimation) {
+                const std::size_t offset = (frame * clip->vertexCount + static_cast<std::size_t>(ids[i])) * 3;
+                localX = clip->frames[offset] * modelScale;
+                localY = (clip->frames[offset + 1] - minY_) * modelScale;
+                localZ = clip->frames[offset + 2] * modelScale;
+            }
             const float normalizedY = (v.y - minY_) / (maxY_ - minY_);
             const float phase = timeSeconds * (animationMode == 2 ? 5.5f : 2.4f);
             // 生成模型的基礎姿勢是展臂 T-pose；先把雙臂收成自然下垂，
             // 再疊加思考／行走動作，避免 NPC 永遠像展示模型一樣張開雙手。
-            if (normalizedY > 0.43f && normalizedY < 0.76f && std::abs(localX) > 0.11f) {
+            if (!skeletalAnimation && normalizedY > 0.43f && normalizedY < 0.76f && std::abs(localX) > 0.11f) {
                 const float side = localX < 0.0f ? -1.0f : 1.0f;
                 const float outer = std::abs(localX) - 0.11f;
                 localX = side * (0.11f + outer * 0.28f);

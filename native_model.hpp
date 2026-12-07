@@ -12,6 +12,7 @@ class NativeModel {
 public:
     ~NativeModel();
     bool loadObj(SDL_Renderer* renderer, const char* path, const char* texturePath);
+    bool loadAnimation(const char* path, bool walkingClip);
     void shutdown();
     bool loaded() const { return !vertices_.empty() && !triangles_.empty(); }
     void render(SDL_Renderer* renderer, int width, int height, int horizon, float fov,
@@ -28,6 +29,12 @@ private:
     float minY_{0.0f};
     float maxY_{1.0f};
     bool hasUV_{false};
+    struct AnimationClip {
+        std::vector<float> frames;
+        std::size_t vertexCount{0};
+        std::size_t frameCount{0};
+        float duration{0.0f};
+    } idleClip_, walkClip_;
     mutable std::vector<std::size_t> renderOrder_;
     mutable float renderOrderYaw_{1000.0f};
 };
