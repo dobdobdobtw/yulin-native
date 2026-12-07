@@ -74,7 +74,8 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
         rasterHeight_ = targetHeight;
         rasterPixels_.resize(static_cast<std::size_t>(targetWidth) * targetHeight);
         if (rasterTexture_) {
-            SDL_SetTextureBlendMode(rasterTexture_, SDL_BLENDMODE_NONE);
+            // 未命中地面的像素保持 alpha=0，必須透出先前繪製的天空與雲朵。
+            SDL_SetTextureBlendMode(rasterTexture_, SDL_BLENDMODE_BLEND);
             SDL_SetTextureScaleMode(rasterTexture_, SDL_ScaleModeLinear);
         }
     }
