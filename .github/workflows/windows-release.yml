@@ -83,7 +83,9 @@ jobs:
           Copy-Item (Join-Path $env:SDL_ROOT 'bin\SDL2.dll') $package\SDL2.dll
           Copy-Item launcher.ps1, launcher.cmd, start-pbr.cmd, README_WINDOWS.md $package
           New-Item -ItemType Directory -Force $package\assets | Out-Null
-          Copy-Item assets\* $package\assets -Recurse -Force
+          robocopy (Join-Path $env:GITHUB_WORKSPACE 'assets') (Join-Path $package 'assets') /E /NFL /NDL /NJH /NJS /NP
+          if ($LASTEXITCODE -gt 7) { throw "robocopy assets failed with exit code $LASTEXITCODE" }
+          $LASTEXITCODE = 0
           "https://github.com/${env:PUBLIC_RELEASE_REPO}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8
           $localVersion = [ordered]@{
             game = '御臨天下'
