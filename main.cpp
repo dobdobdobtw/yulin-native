@@ -1,4 +1,5 @@
 #include <SDL2/SDL.h>
+#include "native_gameplay.hpp"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -37,6 +38,7 @@ public:
     static constexpr int Cell = 28;
 
     NativeGame() : rng_(1337) {
+        simulation_.reset(20261203);
         npcs_ = {
             {"玄武", "禁軍校尉", 'G', {6, 4}, {6, 4}, 100, 72, true},
             {"青雲", "禁軍巡尉", 'G', {24, 10}, {24, 10}, 100, 65, true},
@@ -147,6 +149,7 @@ private:
     bool moveD_{false};
     std::vector<Npc> npcs_;
     std::mt19937 rng_;
+    ImperialSimulation simulation_;
 
     void shutdown() {
         if (renderer_) SDL_DestroyRenderer(renderer_);
@@ -187,6 +190,11 @@ private:
         } else if (key == SDLK_e || key == SDLK_t) talk();
         else if (key == SDLK_o) order();
         else if (key == SDLK_r) raid();
+        else if (key == SDLK_5) buildCommand(BuildingId::Market);
+        else if (key == SDLK_6) policyCommand("relief");
+        else if (key == SDLK_7) advanceCommand();
+        else if (key == SDLK_8) eventCommand(0);
+        else if (key == SDLK_9) eventCommand(1);
         else if (key == SDLK_f) interact();
     }
 
@@ -284,7 +292,37 @@ private:
         notice_ = npc->name + "稟報：百姓盼望陛下親自巡視城門。";
     }
 
+    void buildCommand(BuildingId id) {
+        std::string result;
+        simulation_.build(id, result);
+        stability_ = simulation_.state().morale;
+        notice_ = result;
+    }
+
+    void policyCommand(const std::string& id) {
+        std::string result;
+        simulation_.applyPolicy(id, result);
+        stability_ = simulation_.state().morale;
+        notice_ = result;
+    }
+
+    void advanceCommand() {
+        std::string result;
+        simulation_.advanceSeason(result);
+        stability_ = simulation_.state().morale;
+        notice_ = result;
+    }
+
+    void eventCommand(std::size_t option) {
+        std::string result;
+        simulation_.chooseEvent(option, result);
+        stability_ = simulation_.state().morale;
+        notice_ = result;
+    }
+
     void simulate() {
+        simulation_.tick(0.22f);
+        stability_ = simulation_.state().morale;
         ++turn_; if (turn_ % 80 == 0) ++day_;
         for (auto& npc : npcs_) {
             if (!npc.alive || npc.rebel || npc.thinkTimer-- > 0) continue;
@@ -395,7 +433,7 @@ private:
         SDL_RenderDrawRect(renderer_, &noticeRect);
         const Uint8* keyboard = SDL_GetKeyboardState(nullptr);
         const std::string input = "W" + std::to_string(moveW_ || keyboard[SDL_SCANCODE_W]) + " A" + std::to_string(moveA_ || keyboard[SDL_SCANCODE_A]) + " S" + std::to_string(moveS_ || keyboard[SDL_SCANCODE_S]) + " D" + std::to_string(moveD_ || keyboard[SDL_SCANCODE_D]);
-        SDL_SetWindowTitle(window_, ("御臨天下 | 第一人稱皇城 | 位置 " + std::to_string(worldX_).substr(0, 5) + "," + std::to_string(worldY_).substr(0, 5) + " | 輸入 " + input + " | " + notice_).c_str());
+        SDL_SetWindowTitle(window_, ("御臨天下 | 第一人稱皇城 | 位置 " + std::to_string(worldX_).substr(0, 5) + "," + std::to_string(worldY_).substr(0, 5) + " | 輸入 " + input + " | " + simulation_.summary() + " | " + notice_).c_str());
         SDL_RenderPresent(renderer_);
     }
 };

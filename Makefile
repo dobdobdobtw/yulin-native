@@ -7,8 +7,8 @@ TARGET := yulin_native
 .PHONY: all run clean
 all: $(TARGET)
 
-$(TARGET): main.cpp
-	$(CXX) $(CXXFLAGS) $(SDL_CFLAGS) main.cpp -o $(TARGET) $(SDL_LIBS)
+$(TARGET): main.cpp native_gameplay.cpp native_gameplay.hpp
+	$(CXX) $(CXXFLAGS) $(SDL_CFLAGS) main.cpp native_gameplay.cpp -o $(TARGET) $(SDL_LIBS)
 
 run: $(TARGET)
 	./$(TARGET)
