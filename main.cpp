@@ -63,7 +63,7 @@ public:
         }
         // 低面數版本曾以跳面方式抽樣，會留下大量空洞而看起來像草。
         // 改用完整連續三角形網格，保留正常的人體輪廓。
-        if (!npcModel_.loadObj("assets/npc_citizen_base.obj")) {
+        if (!npcModel_.loadObj(renderer_, "assets/npc_citizen_textured.obj", "assets/npc_citizen_color.bmp")) {
             std::cerr << "NativeModel asset unavailable; NPC model fallback enabled.\n";
         }
         if (!dialogue_.load(renderer_)) {
@@ -166,6 +166,7 @@ private:
     void shutdown() {
         ground_.shutdown();
         sky_.shutdown();
+        npcModel_.shutdown();
         if (renderer_) SDL_DestroyRenderer(renderer_);
         if (window_) SDL_DestroyWindow(window_);
         renderer_ = nullptr;
@@ -433,11 +434,7 @@ private:
             const int groundY = std::clamp(horizon + static_cast<int>(height * 0.44f / std::max(0.8f, distance)), horizon + 8, height - 92);
             const int topY = groundY - size;
             if (sx < -size || sx > width + size || topY > height) continue;
-            const bool rebel = npc.kind == NpcKind::Rebel;
             const bool guard = npc.kind == NpcKind::Guard;
-            const bool official = npc.kind == NpcKind::Official;
-            const Uint8 rr = rebel ? 215 : guard ? 70 : official ? 185 : 85;
-            const Uint8 gg = rebel ? 55 : guard ? 145 : official ? 125 : 155;
             const bool seekingEmperor = std::abs(npc.goal.x - static_cast<int>(std::round(worldX_))) <= 1 &&
                                          std::abs(npc.goal.z - static_cast<int>(std::round(worldY_))) <= 1;
             const int animationMode = npc.energy < 0.25f ? 3 : seekingEmperor ? 1 : (guard ? 2 : 0);
@@ -447,7 +444,7 @@ private:
             const int headSize = std::max(5, size / 5);
             fill({sx - size / 3, groundY - 3, size * 2 / 3, 5}, 18, 24, 17, 130);
             npcModel_.render(renderer_, width, height, horizon, fov, worldX_, worldY_, yaw_,
-                             static_cast<float>(npc.position.x), static_cast<float>(npc.position.z), rr, gg, 70,
+                             static_cast<float>(npc.position.x), static_cast<float>(npc.position.z), 255, 255, 255,
                              animationMode, sceneTime + static_cast<float>(npc.brainSeed % 31u) * 0.13f);
             (void)bodyLeft;
             (void)headSize;

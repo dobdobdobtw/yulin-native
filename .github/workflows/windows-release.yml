@@ -90,6 +90,9 @@ jobs:
           Copy-Item assets\npc_citizen_animated.glb $package\assets\npc_citizen_animated.glb
           Copy-Item assets\npc_citizen_base.obj $package\assets\npc_citizen_base.obj
           Copy-Item assets\npc_citizen_base_low.obj $package\assets\npc_citizen_base_low.obj
+          Copy-Item assets\npc_citizen_textured.obj $package\assets\npc_citizen_textured.obj
+          Copy-Item assets\npc_citizen_textured.mtl $package\assets\npc_citizen_textured.mtl
+          Copy-Item assets\npc_citizen_color.bmp $package\assets\npc_citizen_color.bmp
           New-Item -ItemType Directory -Force $package\assets\dialogue | Out-Null
           Copy-Item assets\dialogue\*.bmp $package\assets\dialogue\
           "https://github.com/${env:PUBLIC_RELEASE_REPO}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8

@@ -8,14 +8,19 @@
 
 namespace yulin {
 
-bool NativeModel::loadObj(const char* path) {
+NativeModel::~NativeModel() { shutdown(); }
+
+bool NativeModel::loadObj(SDL_Renderer* renderer, const char* path, const char* texturePath) {
+    shutdown();
     vertices_.clear();
     triangles_.clear();
+    hasUV_ = false;
     std::ifstream input(path);
     if (!input) return false;
     std::string line;
     minY_ = 1e9f;
     maxY_ = -1e9f;
+    std::vector<std::array<float, 2>> uv;
     while (std::getline(input, line)) {
         std::istringstream stream(line);
         std::string type;
@@ -26,22 +31,60 @@ bool NativeModel::loadObj(const char* path) {
             vertices_.push_back(vertex);
             minY_ = std::min(minY_, vertex.y);
             maxY_ = std::max(maxY_, vertex.y);
+        } else if (type == "vt") {
+            std::array<float, 2> coord{};
+            stream >> coord[0] >> coord[1];
+            uv.push_back(coord);
         } else if (type == "f") {
             std::array<int, 3> indices{};
+            std::array<int, 3> uvIndices{};
             bool valid = true;
-            for (int& index : indices) {
+            for (int i = 0; i < 3; ++i) {
                 std::string token;
                 stream >> token;
                 if (token.empty()) { valid = false; break; }
-                const auto slash = token.find('/');
-                index = std::stoi(token.substr(0, slash)) - 1;
+                const auto firstSlash = token.find('/');
+                indices[i] = std::stoi(token.substr(0, firstSlash)) - 1;
+                if (firstSlash != std::string::npos) {
+                    const auto secondSlash = token.find('/', firstSlash + 1);
+                    const std::string uvToken = token.substr(firstSlash + 1, secondSlash - firstSlash - 1);
+                    uvIndices[i] = uvToken.empty() ? -1 : std::stoi(uvToken) - 1;
+                } else {
+                    uvIndices[i] = -1;
+                }
             }
             if (valid && indices[0] >= 0 && indices[1] >= 0 && indices[2] >= 0) {
                 triangles_.push_back({indices[0], indices[1], indices[2]});
+                for (int i = 0; i < 3; ++i) {
+                    if (uvIndices[i] >= 0 && uvIndices[i] < static_cast<int>(uv.size()) && indices[i] < static_cast<int>(vertices_.size())) {
+                        vertices_[indices[i]].u = uv[uvIndices[i]][0];
+                        vertices_[indices[i]].v = uv[uvIndices[i]][1];
+                        hasUV_ = true;
+                    }
+                }
+            }
+        }
+    }
+    if (renderer && texturePath) {
+        SDL_Surface* surface = SDL_LoadBMP(texturePath);
+        if (surface) {
+            texture_ = SDL_CreateTextureFromSurface(renderer, surface);
+            SDL_FreeSurface(surface);
+            if (texture_) {
+                SDL_SetTextureBlendMode(texture_, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(texture_, SDL_ScaleModeLinear);
             }
         }
     }
     return loaded();
+}
+
+void NativeModel::shutdown() {
+    if (texture_) SDL_DestroyTexture(texture_);
+    texture_ = nullptr;
+    vertices_.clear();
+    triangles_.clear();
+    hasUV_ = false;
 }
 
 void NativeModel::render(SDL_Renderer* renderer, int width, int height, int horizon, float fov,
@@ -74,15 +117,12 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             const float normalizedY = (v.y - minY_) / (maxY_ - minY_);
             const float phase = timeSeconds * (animationMode == 2 ? 5.5f : 2.4f);
             if (animationMode == 1 && normalizedY > 0.38f && normalizedY < 0.78f && localX > 0.08f) {
-                // 思考手勢：抬起右臂並隨思考節奏輕微晃動。
                 localY += 0.10f + std::sin(phase) * 0.035f;
                 localZ += 0.08f + std::cos(phase) * 0.025f;
             } else if (animationMode == 2) {
-                // 巡邏步伐：身體上下與前後產生週期性重心變化。
                 localY += std::sin(phase) * 0.045f;
                 localZ += std::cos(phase) * 0.035f;
             } else if (animationMode == 3) {
-                // 休息：緩慢呼吸與低頭姿態。
                 localY += std::sin(phase * 0.45f) * 0.018f;
                 if (normalizedY > 0.72f) localZ += 0.025f;
             }
@@ -91,10 +131,11 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             const float vertexLateral = lateral + localX * rightX + localZ * rightY;
             screen[i].position.x = width * 0.5f + vertexLateral / vertexDepth / std::tan(fov * 0.5f) * width * 0.5f;
             screen[i].position.y = groundY - localY * projection / vertexDepth;
-            const Uint8 shade = static_cast<Uint8>(std::clamp(1.15f - depth * 0.045f, 0.35f, 1.0f) * 255.0f);
-            screen[i].color = SDL_Color{static_cast<Uint8>(r * shade / 255), static_cast<Uint8>(g * shade / 255), static_cast<Uint8>(b * shade / 255), 245};
+            const Uint8 shade = static_cast<Uint8>(std::clamp(1.15f - depth * 0.045f, 0.45f, 1.0f) * 255.0f);
+            screen[i].color = SDL_Color{static_cast<Uint8>(r * shade / 255), static_cast<Uint8>(g * shade / 255), static_cast<Uint8>(b * shade / 255), 255};
+            screen[i].tex_coord = {v.u, v.v};
         }
-        if (visible) SDL_RenderGeometry(renderer, nullptr, screen, 3, nullptr, 0);
+        if (visible) SDL_RenderGeometry(renderer, texture_ && hasUV_ ? texture_ : nullptr, screen, 3, nullptr, 0);
     }
 }
 
