@@ -97,6 +97,19 @@ SDL_Color shade(SDL_Color color, float factor) {
     return color;
 }
 
+void drawBox(SDL_Renderer* renderer, float x0, float x1, float z0, float z1, float y0, float y1,
+             SDL_Color front, SDL_Color back, SDL_Color side, int width, int height, int horizon,
+             float cameraX, float cameraZ, float yaw, float pitch, float fov) {
+    drawQuad(renderer, {{{x0, z0, y0}, {x1, z0, y0}, {x1, z0, y1}, {x0, z0, y1}}}, front,
+             width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+    drawQuad(renderer, {{{x1, z1, y0}, {x0, z1, y0}, {x0, z1, y1}, {x1, z1, y1}}}, back,
+             width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+    drawQuad(renderer, {{{x0, z1, y0}, {x0, z0, y0}, {x0, z0, y1}, {x0, z1, y1}}}, side,
+             width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+    drawQuad(renderer, {{{x1, z0, y0}, {x1, z1, y0}, {x1, z1, y1}, {x1, z0, y1}}}, shade(side, 0.78f),
+             width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+}
+
 } // namespace
 
 NativeHouses::NativeHouses()
@@ -113,70 +126,83 @@ NativeHouses::NativeHouses()
 void NativeHouses::render(SDL_Renderer* renderer, int width, int height, int horizon,
                           float cameraX, float cameraZ, float yaw, float pitch, float fov) const {
     if (!renderer) return;
-    const SDL_Color wall{177, 126, 82, 255};
-    const SDL_Color plaster{203, 161, 111, 255};
-    const SDL_Color roof{104, 48, 34, 255};
-    const SDL_Color roofLight{135, 66, 43, 255};
-    const SDL_Color wood{82, 45, 28, 255};
-    const SDL_Color window{48, 92, 103, 255};
+    const SDL_Color plaster{190, 177, 143, 255};
+    const SDL_Color plasterShadow{145, 132, 104, 255};
+    const SDL_Color cinnabar{121, 43, 31, 255};
+    const SDL_Color darkWood{54, 35, 24, 255};
+    const SDL_Color beam{86, 42, 24, 255};
+    const SDL_Color tile{61, 68, 72, 255};
+    const SDL_Color tileLight{91, 96, 94, 255};
+    const SDL_Color paperWindow{174, 190, 169, 255};
 
     for (const auto& house : houses_) {
         const float x0 = house.centerX - house.width * 0.5f;
         const float x1 = house.centerX + house.width * 0.5f;
         const float z0 = house.centerZ - house.depth * 0.5f;
         const float z1 = house.centerZ + house.depth * 0.5f;
-        const float y0 = 0.0f;
-        const float y1 = house.wallHeight;
+        const float platformTop = 0.22f;
+        const float wallTop = house.wallHeight;
         const float ridgeZ = house.centerZ;
-        const float roofY = house.wallHeight + house.roofHeight;
+        const float eave = wallTop + 0.08f;
+        const float roofY = wallTop + house.roofHeight;
+        const float overhang = 0.48f;
 
-        // 立體外牆：四面分開著色，讓房屋不再是平面色塊。
-        drawQuad(renderer, {{{x0, z0, y0}, {x1, z0, y0}, {x1, z0, y1}, {x0, z0, y1}}}, plaster,
-                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
-        drawQuad(renderer, {{{x1, z1, y0}, {x0, z1, y0}, {x0, z1, y1}, {x1, z1, y1}}}, shade(wall, 0.82f),
-                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
-        drawQuad(renderer, {{{x0, z1, y0}, {x0, z0, y0}, {x0, z0, y1}, {x0, z1, y1}}}, shade(wall, 0.90f),
-                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
-        drawQuad(renderer, {{{x1, z0, y0}, {x1, z1, y0}, {x1, z1, y1}, {x1, z0, y1}}}, shade(wall, 0.72f),
-                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+        // 抬高石木台基與封閉牆體：建築底部不是一張貼在地面的平面。
+        drawBox(renderer, x0 - 0.24f, x1 + 0.24f, z0 - 0.24f, z1 + 0.24f,
+                0.0f, platformTop, shade(plasterShadow, 0.92f), plasterShadow,
+                plasterShadow, width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+        drawBox(renderer, x0, x1, z0, z1, platformTop, wallTop,
+                plaster, shade(plaster, 0.78f), shade(plaster, 0.88f),
+                width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
 
-        // 封閉前後山牆，避免屋頂看起來像懸空的兩張平面。
-        drawQuad(renderer, {{{x0, z0, y1}, {x1, z0, y1}, {house.centerX, z0, roofY},
-                             {house.centerX, z0, roofY}}}, plaster,
-                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
-        drawQuad(renderer, {{{x1, z1, y1}, {x0, z1, y1}, {house.centerX, z1, roofY},
-                             {house.centerX, z1, roofY}}}, shade(wall, 0.82f),
-                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+        // 四角朱漆柱與上緣額枋，形成古代木構立面，而不是彩色方盒。
+        const float pillar = 0.22f;
+        for (const float px : {x0 + pillar * 0.5f, x1 - pillar * 0.5f}) {
+            for (const float pz : {z0 + pillar * 0.5f, z1 - pillar * 0.5f}) {
+                drawBox(renderer, px - pillar * 0.5f, px + pillar * 0.5f,
+                        pz - pillar * 0.5f, pz + pillar * 0.5f, platformTop, wallTop + 0.12f,
+                        cinnabar, shade(cinnabar, 0.72f), shade(cinnabar, 0.86f),
+                        width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+            }
+        }
+        drawBox(renderer, x0 - 0.04f, x1 + 0.04f, z0 - 0.10f, z0 + 0.10f,
+                wallTop - 0.28f, wallTop + 0.08f, beam, shade(beam, 0.76f), shade(beam, 0.88f),
+                width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
 
-        // 前牆門與兩扇窗，使用略微外移的面避免與牆面閃爍。
-        const float front = z0 - 0.012f;
-        const float doorW = 1.05f;
-        drawQuad(renderer, {{{house.centerX - doorW * 0.5f, front, 0.0f},
-                             {house.centerX + doorW * 0.5f, front, 0.0f},
-                             {house.centerX + doorW * 0.5f, front, 2.05f},
-                             {house.centerX - doorW * 0.5f, front, 2.05f}}}, wood,
+        // 前簷門、兩側紙窗與木格，全部略微外凸避免貼面閃爍。
+        const float front = z0 - 0.025f;
+        const float doorW = 1.18f;
+        drawQuad(renderer, {{{house.centerX - doorW * 0.5f, front, platformTop},
+                             {house.centerX + doorW * 0.5f, front, platformTop},
+                             {house.centerX + doorW * 0.5f, front, 2.35f},
+                             {house.centerX - doorW * 0.5f, front, 2.35f}}}, darkWood,
                  width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
-        for (float windowX : {x0 + 1.05f, x1 - 1.05f}) {
-            drawQuad(renderer, {{{windowX - 0.48f, front - 0.014f, 1.05f},
-                                 {windowX + 0.48f, front - 0.014f, 1.05f},
-                                 {windowX + 0.48f, front - 0.014f, 1.95f},
-                                 {windowX - 0.48f, front - 0.014f, 1.95f}}}, window,
+        for (float windowX : {x0 + 1.25f, x1 - 1.25f}) {
+            drawQuad(renderer, {{{windowX - 0.52f, front - 0.012f, 1.12f},
+                                 {windowX + 0.52f, front - 0.012f, 1.12f},
+                                 {windowX + 0.52f, front - 0.012f, 2.02f},
+                                 {windowX - 0.52f, front - 0.012f, 2.02f}}}, paperWindow,
+                     width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+            drawQuad(renderer, {{{windowX, front - 0.02f, 1.12f}, {windowX, front - 0.02f, 2.02f},
+                                 {windowX, front - 0.02f, 2.02f}, {windowX, front - 0.02f, 1.12f}}}, beam,
                      width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
         }
 
-        // 雙坡瓦頂：屋脊與牆體共用同一個 footprint，投影後可看見立體屋簷。
-        drawQuad(renderer, {{{x0 - 0.18f, z0 - 0.18f, y1}, {x1 + 0.18f, z0 - 0.18f, y1},
-                             {x1 + 0.18f, ridgeZ, roofY}, {x0 - 0.18f, ridgeZ, roofY}}}, roofLight,
+        // 中式歇山／硬山式雙坡瓦頂：深色瓦面、厚簷與上翹簷角。
+        drawQuad(renderer, {{{x0 - overhang, z0 - overhang, eave + 0.16f},
+                             {x1 + overhang, z0 - overhang, eave + 0.16f},
+                             {x1 + overhang, ridgeZ, roofY}, {x0 - overhang, ridgeZ, roofY}}}, tileLight,
                  width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
-        drawQuad(renderer, {{{x1 + 0.18f, z1 + 0.18f, y1}, {x0 - 0.18f, z1 + 0.18f, y1},
-                             {x0 - 0.18f, ridgeZ, roofY}, {x1 + 0.18f, ridgeZ, roofY}}}, roof,
+        drawQuad(renderer, {{{x1 + overhang, z1 + overhang, eave + 0.16f},
+                             {x0 - overhang, z1 + overhang, eave + 0.16f},
+                             {x0 - overhang, ridgeZ, roofY}, {x1 + overhang, ridgeZ, roofY}}}, tile,
                  width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
-        // 深色簷口帶出屋頂厚度，與牆體 footprint 共用邊界。
-        drawQuad(renderer, {{{x0 - 0.18f, z0 - 0.18f, y1 - 0.08f},
-                             {x1 + 0.18f, z0 - 0.18f, y1 - 0.08f},
-                             {x1 + 0.18f, z0 - 0.18f, y1},
-                             {x0 - 0.18f, z0 - 0.18f, y1}}}, wood,
-                 width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+        drawBox(renderer, x0 - overhang, x1 + overhang, z0 - overhang - 0.08f,
+                z0 - overhang + 0.08f, eave - 0.08f, eave + 0.16f, beam, shade(beam, 0.72f), shade(beam, 0.86f),
+                width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
+        drawBox(renderer, x0 - 0.12f, x1 + 0.12f, ridgeZ - 0.10f, ridgeZ + 0.10f,
+                roofY - 0.08f, roofY + 0.12f, tileLight, tile, shade(tile, 0.82f),
+                width, height, horizon, cameraX, cameraZ, yaw, pitch, fov);
     }
 }
 
