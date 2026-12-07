@@ -141,6 +141,44 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
             }
         }
     }
+
+    // 前後半平面在 depth=0 兩側各自起算，仍可能在極端俯角下
+    // 投影成一條細縫。用同一個世界 y=0 平面補上相機正下方的
+    // 連接面；它是 3D 幾何，不是螢幕 2D 地板背景。
+    constexpr float bridgeHalfWidth = 64.0f;
+    const float bridgeDepth[4] = {-nearDepth, -nearDepth, nearDepth, nearDepth};
+    const float bridgeLateral[4] = {-bridgeHalfWidth, bridgeHalfWidth,
+                                    bridgeHalfWidth, -bridgeHalfWidth};
+    const float bridgeViewDepth[4] = {
+        bridgeDepth[0] * pitchCos + cameraHeight * pitchSin,
+        bridgeDepth[1] * pitchCos + cameraHeight * pitchSin,
+        bridgeDepth[2] * pitchCos + cameraHeight * pitchSin,
+        bridgeDepth[3] * pitchCos + cameraHeight * pitchSin};
+    bool bridgeVisible = true;
+    for (const float value : bridgeViewDepth) {
+        if (value <= cameraNearClip) { bridgeVisible = false; break; }
+    }
+    if (bridgeVisible) {
+        const int base = static_cast<int>(vertices.size());
+        for (int i = 0; i < 4; ++i) {
+            const float wx = worldX + std::sin(yaw) * bridgeDepth[i] +
+                             std::cos(yaw) * bridgeLateral[i];
+            const float wy = worldY - std::cos(yaw) * bridgeDepth[i] +
+                             std::sin(yaw) * bridgeLateral[i];
+            const float viewVertical = bridgeDepth[i] * pitchSin - cameraHeight * pitchCos;
+            SDL_Vertex vertex{};
+            vertex.position = {
+                width * 0.5f + bridgeLateral[i] / bridgeViewDepth[i] /
+                                  std::tan(fov * 0.5f) * width * 0.5f,
+                height * 0.5f - projection * viewVertical / bridgeViewDepth[i]};
+            vertex.color = {255, 255, 255, 255};
+            vertex.tex_coord = {std::clamp(wx / 100.0f, 0.0f, 1.0f),
+                                std::clamp(wy / 60.0f, 0.0f, 1.0f)};
+            vertices.push_back(vertex);
+        }
+        indices.insert(indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+    }
+
     if (vertices.empty() || indices.empty()) return;
     SDL_RenderGeometry(renderer, texture_, vertices.data(), static_cast<int>(vertices.size()),
                        indices.data(), static_cast<int>(indices.size()));
