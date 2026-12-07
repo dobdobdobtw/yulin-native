@@ -431,7 +431,7 @@ private:
         sky_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, pitch_, fov, sceneTime);
         // 地面是以世界座標建立的 3D 格網，不再把整張 BMP 當成固定 2D 背景。
         // 皇帝移動與轉身時，深度、透視、地形起伏和材質 UV 都會正確更新。
-        ground_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, fov);
+        ground_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, pitch_, fov);
         houses_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, fov);
 
         // 300 名 NPC 的 AI 全部保留，但完整材質模型只交給最近的一批角色。
@@ -483,7 +483,7 @@ private:
             const int bodyLeft = sx - bodyWidth / 2;
             const int headSize = std::max(5, size / 5);
             fill({sx - size / 3, groundY - 3, size * 2 / 3, 5}, 18, 24, 17, 130);
-            npcModel_.render(renderer_, width, height, horizon, fov, worldX_, worldY_, yaw_,
+            npcModel_.render(renderer_, width, height, horizon, fov, worldX_, worldY_, yaw_, pitch_,
                              npc.worldX, npc.worldZ, npc.facingYaw, 255, 255, 255,
                              animationMode, npc.animationTime + static_cast<float>(npc.brainSeed % 31u) * 0.13f);
             (void)bodyLeft;

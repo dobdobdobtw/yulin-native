@@ -133,7 +133,7 @@ void NativeModel::shutdown() {
 }
 
 void NativeModel::render(SDL_Renderer* renderer, int width, int height, int horizon, float fov,
-                         float cameraX, float cameraY, float yaw, float modelX, float modelY,
+                         float cameraX, float cameraY, float yaw, float pitch, float modelX, float modelY,
                          float modelYaw, Uint8 r, Uint8 g, Uint8 b,
                          int animationMode, float timeSeconds) const {
     if (!renderer || !loaded() || maxY_ <= minY_) return;
@@ -141,6 +141,8 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
     const float forwardY = -std::cos(yaw);
     const float rightX = std::cos(yaw);
     const float rightY = std::sin(yaw);
+    const float pitchCos = std::cos(pitch);
+    const float pitchSin = std::sin(pitch);
     const float dx = modelX - cameraX;
     const float dy = modelY - cameraY;
     const float depth = dx * forwardX + dy * forwardY;
@@ -148,7 +150,7 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
     const float lateral = dx * rightX + dy * rightY;
     const float projection = static_cast<float>(height) * 0.44f;
     const float modelScale = 1.72f / (maxY_ - minY_);
-    const float groundY = static_cast<float>(horizon) + projection / depth;
+    (void)horizon;
     const AnimationClip* clip = nullptr;
     if (animationMode == 2 && walkClip_.frameCount > 0) clip = &walkClip_;
     else if (idleClip_.frameCount > 0) clip = &idleClip_;
@@ -232,18 +234,19 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
                 localY += std::sin(phase * 0.45f) * 0.018f;
                 if (normalizedY > 0.72f) localZ += 0.025f;
             }
-            // GLB 根節點將人物正面轉換到 native local +X；facingYaw
-            // 使用 (sin(yaw), -cos(yaw))。local +X 經此旋轉後，
-            // 正好與 NPC 的世界移動向量一致，避免臉部朝側面或背面。
+            // GLB 根節點將人物正面轉換到 native local +X；再補上 180
+            // 度以對齊實際 mesh 的臉部朝向，避免前後顛倒。
             constexpr float Pi = 3.1415926535f;
-            const float correctedYaw = Pi * 0.5f - modelYaw;
+            const float correctedYaw = Pi * 1.5f - modelYaw;
             const float rotatedX = localX * std::cos(correctedYaw) + localZ * std::sin(correctedYaw);
             const float rotatedZ = -localX * std::sin(correctedYaw) + localZ * std::cos(correctedYaw);
-            const float orientedDepth = depth + rotatedX * forwardX + rotatedZ * forwardY;
-            if (orientedDepth <= 0.2f) { visible = false; break; }
+            const float horizontalDepth = depth + rotatedX * forwardX + rotatedZ * forwardY;
+            const float viewDepth = horizontalDepth * pitchCos + (1.75f - localY) * pitchSin;
+            const float viewVertical = horizontalDepth * pitchSin - (1.75f - localY) * pitchCos;
+            if (viewDepth <= 0.2f) { visible = false; break; }
             const float vertexLateral = lateral + rotatedX * rightX + rotatedZ * rightY;
-            screen[i].position.x = width * 0.5f + vertexLateral / orientedDepth / std::tan(fov * 0.5f) * width * 0.5f;
-            screen[i].position.y = groundY - localY * projection / orientedDepth;
+            screen[i].position.x = width * 0.5f + vertexLateral / viewDepth / std::tan(fov * 0.5f) * width * 0.5f;
+            screen[i].position.y = height * 0.5f - projection * viewVertical / viewDepth;
             const Uint8 shade = static_cast<Uint8>(std::clamp(1.15f - depth * 0.045f, 0.45f, 1.0f) * 255.0f);
             screen[i].color = SDL_Color{static_cast<Uint8>(r * shade / 255), static_cast<Uint8>(g * shade / 255), static_cast<Uint8>(b * shade / 255), 255};
             screen[i].tex_coord = {v.u, v.v};

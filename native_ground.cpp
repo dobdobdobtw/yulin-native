@@ -54,13 +54,12 @@ void NativeGround::shutdown() {
 }
 
 void NativeGround::render(SDL_Renderer* renderer, int width, int height, int horizon,
-                          float worldX, float worldY, float yaw, float fov) const {
+                          float worldX, float worldY, float yaw, float pitch, float fov) const {
     if (!renderer || !texture_ || width <= 0 || height <= 0) return;
-    (void)worldX;
-    (void)worldY;
-    (void)yaw;
     const float projection = static_cast<float>(height) * 0.46f;
     const float cameraHeight = 1.75f;
+    const float pitchCos = std::cos(pitch);
+    const float pitchSin = std::sin(pitch);
     constexpr int rows = 36;
     constexpr int columns = 40;
     // 避免相機自身落在最前端三角形內，造成極端俯視時的投影翻折。
@@ -71,7 +70,9 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     // 先填滿地面應有的畫面區域；投影格網在極端俯視角下若有
     // sub-pixel 間隙，不會露出 SDL 清除色形成黑色碎塊。
     SDL_SetRenderDrawColor(renderer, 68, 103, 52, 255);
-    const int groundStart = std::clamp(horizon, 0, height);
+    (void)horizon;
+    const int groundStart = std::clamp(
+        static_cast<int>(height * 0.5f - projection * std::tan(pitch)), 0, height);
     SDL_Rect groundBase{0, groundStart, width, height - groundStart};
     SDL_RenderFillRect(renderer, &groundBase);
 
@@ -108,8 +109,10 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
                 // 地面採用連續的世界座標平面；不再把每個獨立格的高度
                 // 擾動投影成不共面的三角形，避免俯視時產生綠色裂縫／突塊。
                 constexpr float h = 0.0f;
-                const float screenX = width * 0.5f + lateral[i] / depth[i] / std::tan(fov * 0.5f) * width * 0.5f;
-                const float screenY = horizon + projection * (cameraHeight - h) / depth[i];
+                const float viewDepth = depth[i] * pitchCos + (cameraHeight - h) * pitchSin;
+                const float viewVertical = depth[i] * pitchSin - (cameraHeight - h) * pitchCos;
+                const float screenX = width * 0.5f + lateral[i] / viewDepth / std::tan(fov * 0.5f) * width * 0.5f;
+                const float screenY = height * 0.5f - projection * viewVertical / viewDepth;
                 SDL_Vertex vertex{};
                 vertex.position = {screenX, screenY};
                 vertex.color = {255, 255, 255, 255};

@@ -16,7 +16,7 @@ public:
     void shutdown();
     bool loaded() const { return !vertices_.empty() && !triangles_.empty(); }
     void render(SDL_Renderer* renderer, int width, int height, int horizon, float fov,
-                float cameraX, float cameraY, float yaw, float modelX, float modelY,
+                float cameraX, float cameraY, float yaw, float pitch, float modelX, float modelY,
                 float modelYaw, Uint8 r, Uint8 g, Uint8 b,
                 int animationMode, float timeSeconds) const;
 

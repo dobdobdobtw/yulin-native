@@ -10,7 +10,7 @@ public:
     bool load(SDL_Renderer* renderer, const char* path);
     void shutdown();
     void render(SDL_Renderer* renderer, int width, int height, int horizon,
-                float worldX, float worldY, float yaw, float fov) const;
+                float worldX, float worldY, float yaw, float pitch, float fov) const;
 
 private:
     SDL_Texture* texture_{nullptr};
