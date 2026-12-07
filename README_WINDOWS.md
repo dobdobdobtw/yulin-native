@@ -7,7 +7,7 @@
 ------------
 
 1. 解壓縮整個 yulin-windows-x64 資料夾。
-2. 直接雙擊 yulin_native.exe；它會先檢查 GitHub 最新版本，再啟動最新的 yulin_game.exe。
+2. 直接雙擊 yulin_native.exe；它每次都會先從 GitHub 公開 mirror 下載並同步最新的 yulin_game.exe、assets 與 DLL，再啟動遊戲。只有網路或下載失敗時才會暫時啟動本機版本。
 3. 遊戲視窗取得焦點後，滑鼠會被捕捉作為第一人稱轉頭輸入。
 4. 若要暫時放開滑鼠，按 Esc；再次按 Esc 或點擊遊戲視窗可重新捕捉。
 
@@ -68,7 +68,7 @@ MSVC PowerShell：
 五、自動更新
 ------------
 
-直接雙擊 yulin_native.exe 就會自動更新；「啟動遊戲.cmd」只是另一個相同入口。若要覆寫遠端版本檔，可在 Windows 環境設定：
+直接雙擊 yulin_native.exe 就會強制同步最新版本；「啟動遊戲.cmd」只是另一個相同入口。若要覆寫遠端版本檔，可在 Windows 環境設定：
 
   $env:YULIN_UPDATE_MANIFEST = "https://你的網域/latest.json"
   .\啟動遊戲.cmd

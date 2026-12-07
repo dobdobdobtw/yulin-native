@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$ManifestUrl = $env:YULIN_UPDATE_MANIFEST,
-    [string]$GameExe = "yulin_game.exe"
+    [string]$GameExe = "yulin_game.exe",
+    [switch]$SkipUpdate
 )
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -79,7 +80,11 @@ try {
     $remote = Invoke-RestMethod -Uri (Get-CacheBustedUrl $ManifestUrl) -TimeoutSec 12
     $remoteBuild = Get-BuildNumber $remote
     Log "遠端版本=$($remote.version), build=$remoteBuild"
-    if ($remoteBuild -le $localBuild) {
+    $versionChanged = ([string]$remote.version -ne [string]$local.version)
+    # yulin_native.exe 是「永遠先抓最新版本」的入口；即使本機 version.json 過時或損壞，
+    # 也不能讓使用者繼續不知情地啟動舊遊戲。離線時才進入 catch 啟動本機版本。
+    $needsUpdate = -not $SkipUpdate
+    if (-not $needsUpdate) {
         Log "本機已是最新版本，不下載。"
         Start-LocalGame
         exit 0
@@ -104,6 +109,13 @@ try {
     Copy-Item $newDll.FullName (Join-Path $root "SDL2.dll") -Force
     $newRuntime = Get-ChildItem $unpack -Filter "libwinpthread-1.dll" -Recurse | Select-Object -First 1
     if ($newRuntime) { Copy-Item $newRuntime.FullName (Join-Path $root "libwinpthread-1.dll") -Force }
+    $newAssets = Join-Path $unpack "assets"
+    if (Test-Path $newAssets) {
+        $localAssets = Join-Path $root "assets"
+        New-Item -ItemType Directory -Path $localAssets -Force | Out-Null
+        Copy-Item (Join-Path $newAssets "*") $localAssets -Recurse -Force
+        Log "遊戲 assets 已同步：$localAssets"
+    }
     $newVersion = Get-ChildItem $unpack -Filter "version.json" -Recurse | Select-Object -First 1
     if ($newVersion) { Copy-Item $newVersion.FullName $localVersionFile -Force }
     foreach ($file in @("launcher.ps1", "launcher.cmd", "README_WINDOWS.md", "update-url.txt")) {
