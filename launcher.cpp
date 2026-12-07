@@ -23,6 +23,7 @@ static bool RunAndWait(const std::wstring& application,
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
     std::wstring mutableCommand = commandLine;
+    SetLastError(ERROR_SUCCESS);
     if (!CreateProcessW(application.empty() ? nullptr : application.c_str(),
                         mutableCommand.data(), nullptr, nullptr, FALSE,
                         CREATE_NO_WINDOW, nullptr, workingDirectory.c_str(),
@@ -35,6 +36,19 @@ static bool RunAndWait(const std::wstring& application,
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
     return true;
+}
+
+static bool RunGameWithRetry(const std::wstring& game,
+                             const std::wstring& workingDirectory,
+                             DWORD& error) {
+    for (int attempt = 0; attempt < 12; ++attempt) {
+        DWORD exitCode = 1;
+        if (RunAndWait(game, Quote(game), workingDirectory, exitCode) && exitCode == 0) return true;
+        error = GetLastError();
+        if (error != ERROR_SHARING_VIOLATION && error != ERROR_LOCK_VIOLATION && error != ERROR_ACCESS_DENIED) return false;
+        Sleep(500);
+    }
+    return false;
 }
 
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
@@ -55,9 +69,9 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     if (RunAndWait(powershell, command, root, exitCode) && exitCode == 0) return 0;
 
     const std::wstring game = root + L"\\yulin_game.exe";
-    if (RunAndWait(game, Quote(game), root, exitCode) && exitCode == 0) return 0;
+    DWORD error = ERROR_SUCCESS;
+    if (RunGameWithRetry(game, root, error)) return 0;
 
-    const DWORD error = GetLastError();
     const std::wstring message = L"無法啟動御臨天下。\n\n請確認 yulin_game.exe、SDL2.dll 與 libwinpthread-1.dll 都在同一個資料夾。\n錯誤代碼: " + std::to_wstring(error);
     MessageBoxW(nullptr, message.c_str(), L"御臨天下啟動失敗", MB_OK | MB_ICONERROR);
     return static_cast<int>(error == 0 ? 1 : error);

@@ -31,8 +31,19 @@ function Get-CacheBustedUrl([string]$url) {
 
 function Start-LocalGame {
     if (-not (Test-Path $exe)) { throw "找不到 $GameExe。" }
-    Log "啟動遊戲：$exe"
-    Start-Process -FilePath $exe -WorkingDirectory $root
+    for ($attempt = 1; $attempt -le 12; $attempt++) {
+        try {
+            $stream = [System.IO.File]::Open($exe, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+            $stream.Dispose()
+            Log "啟動遊戲：$exe（第 $attempt 次嘗試）"
+            Start-Process -FilePath $exe -WorkingDirectory $root
+            return
+        } catch {
+            Log "遊戲檔案暫時無法啟動（第 $attempt 次）：$($_.Exception.Message)"
+            if ($attempt -eq 12) { throw }
+            Start-Sleep -Milliseconds 500
+        }
+    }
 }
 
 function Show-UpdateFailureDialog([string]$reason) {
