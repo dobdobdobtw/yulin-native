@@ -10,7 +10,7 @@ $exe = Join-Path $root $GameExe
 $localVersionFile = Join-Path $root "version.json"
 $urlFile = Join-Path $root "update-url.txt"
 $logFile = Join-Path $root "update.log"
-$defaultManifest = "https://github.com/dobdobdobtw/yulin-native/releases/latest/download/latest.json"
+$defaultManifest = "https://github.com/dobdobdobtw/yulin-native-releases/releases/latest/download/latest.json"
 
 function Log([string]$message) {
     $line = "[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $message

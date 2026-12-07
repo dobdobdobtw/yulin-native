@@ -20,6 +20,7 @@ permissions:
 
 env:
   SDL_VERSION: '2.30.0'
+  PUBLIC_RELEASE_REPO: 'dobdobdobtw/yulin-native-releases'
 
 jobs:
   build-windows:
@@ -81,7 +82,7 @@ jobs:
           Copy-Item build-release\libwinpthread-1.dll $package\libwinpthread-1.dll
           Copy-Item (Join-Path $env:SDL_ROOT 'bin\SDL2.dll') $package\SDL2.dll
           Copy-Item launcher.ps1, launcher.cmd, README_WINDOWS.md $package
-          "https://github.com/${{ github.repository }}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8
+          "https://github.com/${env:PUBLIC_RELEASE_REPO}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8
           $localVersion = [ordered]@{
             game = '御臨天下'
             version = $version
@@ -98,7 +99,7 @@ jobs:
             game = '御臨天下'
             version = $version
             build = [int64]$build
-            package_url = "https://github.com/${{ github.repository }}/releases/latest/download/yulin-windows-x64-latest.zip"
+            package_url = "https://github.com/${env:PUBLIC_RELEASE_REPO}/releases/latest/download/yulin-windows-x64-latest.zip"
             sha256 = $sha256
           }
           $manifest | ConvertTo-Json | Set-Content latest.json -Encoding UTF8
@@ -114,5 +115,20 @@ jobs:
             yulin-windows-x64-latest.zip `
             latest.json `
             --repo '${{ github.repository }}' `
+            --title "御臨天下 $tag" `
+            --generate-notes
+
+      - name: Publish public Windows release mirror
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+        run: |
+          $tag = '${{ steps.release.outputs.tag }}'
+          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
+            throw 'Missing RELEASE_REPO_TOKEN repository secret.'
+          }
+          gh release create $tag `
+            yulin-windows-x64-latest.zip `
+            latest.json `
+            --repo $env:PUBLIC_RELEASE_REPO `
             --title "御臨天下 $tag" `
             --generate-notes
