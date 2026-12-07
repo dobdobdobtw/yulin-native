@@ -63,9 +63,9 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     constexpr int rows = 36;
     constexpr int columns = 40;
     // 避免相機自身落在最前端三角形內，造成極端俯視時的投影翻折。
-    constexpr float nearDepth = 0.90f;
+    constexpr float nearDepth = 0.45f;
     constexpr float farDepth = 52.0f;
-    constexpr float maxSlope = 0.76f;
+    constexpr float maxSlope = 1.80f;
     constexpr float cameraNearClip = 0.12f;
 
     // 先填滿地面應有的畫面區域；投影格網在極端俯視角下若有
@@ -76,6 +76,9 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
         static_cast<int>(height * 0.5f - projection * std::tan(pitch)), 0, height);
     SDL_Rect groundBase{0, groundStart, width, height - groundStart};
     SDL_RenderFillRect(renderer, &groundBase);
+    // 視錐最外側可能沒有落在有限格網內，使用同一張平鋪地面材質
+    // 填滿裁剪區，而不是露出綠色底色形成梯形破圖。
+    SDL_RenderCopy(renderer, texture_, nullptr, &groundBase);
 
     std::vector<SDL_Vertex> vertices;
     std::vector<int> indices;

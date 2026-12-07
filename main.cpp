@@ -446,7 +446,7 @@ private:
             float candidateRelative = std::atan2(candidateDx, -candidateDy) - yaw_;
             while (candidateRelative > 3.1415926f) candidateRelative -= 6.2831852f;
             while (candidateRelative < -3.1415926f) candidateRelative += 6.2831852f;
-            if (candidateDistance < 0.35f || candidateDistance > 28.0f ||
+            if (candidateDistance < 0.75f || candidateDistance > 28.0f ||
                 std::abs(candidateRelative) > fov * 0.58f) continue;
             detailedNpcs.push_back(&candidate);
         }
@@ -468,7 +468,7 @@ private:
             float relative = std::atan2(dx, -dy) - yaw_;
             while (relative > 3.1415926f) relative -= 6.2831852f;
             while (relative < -3.1415926f) relative += 6.2831852f;
-            if (distance < 0.35f || std::abs(relative) > fov * 0.58f) continue;
+            if (distance < 0.75f || std::abs(relative) > fov * 0.58f) continue;
             const int sx = width / 2 + static_cast<int>(std::tan(relative) / std::tan(fov / 2.0f) * width / 2.0f);
             const int size = std::clamp(static_cast<int>(230.0f / distance), 14, 132);
             const int groundY = std::clamp(horizon + static_cast<int>(height * 0.44f / std::max(0.8f, distance)), horizon + 8, height - 92);

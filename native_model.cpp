@@ -146,7 +146,8 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
     const float dx = modelX - cameraX;
     const float dy = modelY - cameraY;
     const float depth = dx * forwardX + dy * forwardY;
-    if (depth <= 0.35f || depth > 28.0f) return;
+    constexpr float modelNearClip = 0.75f;
+    if (depth <= modelNearClip || depth > 28.0f) return;
     const float lateral = dx * rightX + dy * rightY;
     const float projection = static_cast<float>(height) * 0.44f;
     const float modelScale = 1.72f / (maxY_ - minY_);
