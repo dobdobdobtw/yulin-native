@@ -495,6 +495,7 @@ private:
             const float aspect = static_cast<float>(width) / std::max(1, height);
             const auto view = pbrView(worldX_, 1.75f, worldY_, yaw_, pitch_);
             const auto projection = pbrPerspective(1.12f, aspect, 0.08f, 220.0f);
+            SDL_SetWindowTitle(window_, "御臨天下 | GLB-DIRECT PBR BUILDINGS");
             glClearColor(0.07f, 0.13f, 0.22f, 1.0f);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             for (std::size_t i = 0; i < houses_.all().size(); ++i) {
