@@ -10,7 +10,8 @@ public:
     bool load(SDL_Renderer* renderer, const char* path);
     void shutdown();
     void render(SDL_Renderer* renderer, int width, int height, int horizon,
-                float yaw, float pitch, float worldTime) const;
+                float cameraX, float cameraY, float yaw, float pitch,
+                float fov, float worldTime) const;
 
 private:
     SDL_Texture* panorama_{nullptr};

@@ -411,7 +411,7 @@ private:
         const int horizon = height / 2 - static_cast<int>(pitch_ * height * 0.34f);
         const float sceneTime = static_cast<float>(SDL_GetTicks64()) / 1000.0f;
         color(13, 22, 39); SDL_RenderClear(renderer_);
-        sky_.render(renderer_, width, height, horizon, yaw_, pitch_, sceneTime);
+        sky_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, pitch_, fov, sceneTime);
         // 地面是以世界座標建立的 3D 格網，不再把整張 BMP 當成固定 2D 背景。
         // 皇帝移動與轉身時，深度、透視、地形起伏和材質 UV 都會正確更新。
         ground_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, fov);
