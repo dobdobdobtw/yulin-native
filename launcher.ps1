@@ -35,6 +35,21 @@ function Start-LocalGame {
     Start-Process -FilePath $exe -WorkingDirectory $root
 }
 
+function Show-UpdateFailureDialog([string]$reason) {
+    Log "顯示更新失敗對話框：$reason"
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show(
+            "更新遊戲失敗，現在使用原版本遊戲`r`n`r`n原因：$reason",
+            "御臨天下",
+            [System.Windows.Forms.MessageBoxButtons]::OK,
+            [System.Windows.Forms.MessageBoxIcon]::Warning
+        ) | Out-Null
+    } catch {
+        Log "無法顯示更新失敗對話框：$($_.Exception.Message)"
+    }
+}
+
 try {
     Log "更新器啟動；入口資料夾=$root；遊戲=$GameExe"
     if ([string]::IsNullOrWhiteSpace($ManifestUrl) -and (Test-Path $urlFile)) {
@@ -87,6 +102,22 @@ try {
     Log "更新成功：$($local.version) -> $($remote.version)；遊戲本體已替換。"
     Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
 } catch {
-    Log "更新失敗：$($_.Exception.Message)；改啟動本機版本。"
+    $failureReason = $_.Exception.Message
+    Log "更新失敗：$failureReason；改啟動本機版本。"
+    Show-UpdateFailureDialog $failureReason
 }
-Start-LocalGame
+try {
+    Start-LocalGame
+} catch {
+    $launchFailure = $_.Exception.Message
+    Log "原版本遊戲啟動失敗：$launchFailure"
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show(
+            "原版本遊戲也無法啟動。`r`n`r`n$launchFailure",
+            "御臨天下",
+            [System.Windows.Forms.MessageBoxButtons]::OK,
+            [System.Windows.Forms.MessageBoxIcon]::Error
+        ) | Out-Null
+    } catch {}
+}
