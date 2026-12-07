@@ -2,6 +2,7 @@
 #include "native_city.hpp"
 #include "native_crowd.hpp"
 #include "native_gameplay.hpp"
+#include "native_sky.hpp"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -52,7 +53,8 @@ public:
         }
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         // 先讓視窗取得正常鍵盤焦點；點擊視窗後才捕捉滑鼠，避免 Windows 啟動時鍵盤輸入被搶走。
-        SDL_SetRelativeMouseMode(SDL_FALSE);
+        SDL_SetRelativeMouseMode(SDL_TRUE);
+        SDL_ShowCursor(SDL_DISABLE);
         SDL_RaiseWindow(window_);
         return true;
     }
@@ -80,12 +82,21 @@ public:
                     pitch_ = std::clamp(pitch_ + static_cast<float>(event.motion.yrel) * 0.0028f, -0.72f, 0.72f);
                 }
                 if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
-                    if (!SDL_GetRelativeMouseMode()) SDL_SetRelativeMouseMode(SDL_TRUE);
+                    if (!SDL_GetRelativeMouseMode()) {
+                        SDL_SetRelativeMouseMode(SDL_TRUE);
+                        SDL_ShowCursor(SDL_DISABLE);
+                    }
                     else swingSword();
                 }
                 if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                     keys_.fill(false);
                     moveW_ = moveA_ = moveS_ = moveD_ = false;
+                    SDL_SetRelativeMouseMode(SDL_FALSE);
+                    SDL_ShowCursor(SDL_ENABLE);
+                }
+                if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
+                    SDL_SetRelativeMouseMode(SDL_TRUE);
+                    SDL_ShowCursor(SDL_DISABLE);
                 }
             }
             const auto now = SDL_GetTicks64();
@@ -128,6 +139,7 @@ private:
     NativeCity city_;
     NativeCrowd crowd_;
     ImperialSimulation simulation_;
+    NativeSky sky_;
 
     void shutdown() {
         if (renderer_) SDL_DestroyRenderer(renderer_);
@@ -147,6 +159,7 @@ private:
         if (key == SDLK_q) { running = false; return; }
         if (key == SDLK_ESCAPE) {
             SDL_SetRelativeMouseMode(SDL_GetRelativeMouseMode() ? SDL_FALSE : SDL_TRUE);
+            SDL_ShowCursor(SDL_GetRelativeMouseMode() ? SDL_DISABLE : SDL_ENABLE);
             notice_ = SDL_GetRelativeMouseMode() ? "已返回皇帝視角，滑鼠可轉頭。" : "已暫停視角，按 Esc 或點擊視窗返回。";
             return;
         }
@@ -363,7 +376,7 @@ private:
         const float fov = 1.12f;
         const int horizon = height / 2 - static_cast<int>(pitch_ * height * 0.34f);
         color(13, 22, 39); SDL_RenderClear(renderer_);
-        fill({0, 0, width, horizon}, 20, 34, 60);
+        sky_.render(renderer_, width, height, horizon, yaw_, pitch_, static_cast<float>(SDL_GetTicks64()) / 1000.0f);
         renderGreenWorldFloor(width, height, horizon);
 
         // 軟體 ray-casting：每條垂直光線都依城牆距離縮放，形成可旋轉的第一人稱城池。

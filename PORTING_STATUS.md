@@ -17,6 +17,7 @@
 - `native_city.hpp/.cpp`：已接入主迴圈，提供宮城、內城、外城、城門、城牆區域與阻擋判定；第一人稱牆面會依區域使用不同視覺材質色。
 - `native_crowd.hpp/.cpp`：已成為主程式唯一 NPC 資料來源，提供禁軍、官員、百姓、流寇資料、日常回家移動、接旨、交談與剿匪 API；舊的主程式固定 NPC 副本已移除。
 - `native_emperor.*`、`native_camera.*`、`native_renderer.*`、`native_ui.*`、`native_services.*`：已建立可編譯模組邊界，將逐步把目前 `main.cpp` 內的對應程式碼搬入。
+- `native_sky.*`：已接入主渲染迴圈，提供天空漸層、日夜光源、星點與雲層；第一人稱滑鼠上下左右視角已啟動即捕捉。
 
 ## 進行中／下一批
 
