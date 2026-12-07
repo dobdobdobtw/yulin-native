@@ -65,7 +65,9 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     // 避免相機自身落在最前端三角形內，造成極端俯視時的投影翻折。
     constexpr float nearDepth = 0.18f;
     constexpr float farDepth = 180.0f;
-    constexpr float maxSlope = 2.40f;
+    // 極端俯角會同時看到相機前後的地面；較寬的 lateral 視錐
+    // 讓兩個半平面在畫面左右邊緣也能重疊，不會形成藍色楔形漏縫。
+    constexpr float maxSlope = 8.0f;
     constexpr float cameraNearClip = 0.08f;
 
     // 不再用 SDL_RenderCopy 把地面 BMP 拉伸成 2D 補底。
