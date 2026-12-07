@@ -40,6 +40,8 @@ public:
             return false;
         }
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+        // 效能測試模式：不讓 SDL2 先被固定 60 FPS 的 VSync 卡住。
+        SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");
         window_ = SDL_CreateWindow(
             "御臨天下 | C++ SDL2 Native Engine",
             SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
@@ -48,7 +50,7 @@ public:
             std::cerr << "SDL_CreateWindow failed: " << SDL_GetError() << '\n';
             return false;
         }
-        renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+        renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_ACCELERATED);
         if (!renderer_) renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_SOFTWARE);
         if (!renderer_) {
             std::cerr << "SDL_CreateRenderer failed: " << SDL_GetError() << '\n';
@@ -129,7 +131,6 @@ public:
                 simulationClock = now;
             }
             render(dt);
-            SDL_Delay(1);
         }
         shutdown();
     }
