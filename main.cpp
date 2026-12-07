@@ -1,4 +1,6 @@
 #include <SDL2/SDL.h>
+#include "native_city.hpp"
+#include "native_crowd.hpp"
 #include "native_gameplay.hpp"
 #ifdef _WIN32
 #include <windows.h>
@@ -149,6 +151,8 @@ private:
     bool moveD_{false};
     std::vector<Npc> npcs_;
     std::mt19937 rng_;
+    NativeCity city_;
+    NativeCrowd crowd_;
     ImperialSimulation simulation_;
 
     void shutdown() {
@@ -159,13 +163,8 @@ private:
         SDL_Quit();
     }
 
-    bool inside(Vec2 p) const { return p.x > 0 && p.x < W - 1 && p.y > 0 && p.y < H - 1; }
-    bool building(Vec2 p) const {
-        return (p.x >= 12 && p.x <= 18 && p.y >= 2 && p.y <= 5) ||
-               (p.x >= 3 && p.x <= 8 && p.y >= 2 && p.y <= 5) ||
-               (p.x >= 21 && p.x <= 26 && p.y >= 2 && p.y <= 5) ||
-               (p.x >= 12 && p.x <= 17 && p.y >= 9 && p.y <= 12);
-    }
+    bool inside(Vec2 p) const { return city_.isInside({p.x, p.y}); }
+    bool building(Vec2 p) const { return city_.isBlocked({p.x, p.y}); }
     Npc* nearestNpc(int maxDistance = 6) {
         Npc* best = nullptr; int bestDistance = maxDistance + 1;
         for (auto& npc : npcs_) if (npc.alive) {
@@ -323,6 +322,7 @@ private:
     void simulate() {
         simulation_.tick(0.22f);
         stability_ = simulation_.state().morale;
+        crowd_.tick(0.22f, {static_cast<int>(std::round(worldX_)), static_cast<int>(std::round(worldY_))}, city_);
         ++turn_; if (turn_ % 80 == 0) ++day_;
         for (auto& npc : npcs_) {
             if (!npc.alive || npc.rebel || npc.thinkTimer-- > 0) continue;
@@ -467,7 +467,7 @@ private:
         SDL_RenderDrawRect(renderer_, &noticeRect);
         const Uint8* keyboard = SDL_GetKeyboardState(nullptr);
         const std::string input = "W" + std::to_string(moveW_ || keyboard[SDL_SCANCODE_W]) + " A" + std::to_string(moveA_ || keyboard[SDL_SCANCODE_A]) + " S" + std::to_string(moveS_ || keyboard[SDL_SCANCODE_S]) + " D" + std::to_string(moveD_ || keyboard[SDL_SCANCODE_D]);
-        SDL_SetWindowTitle(window_, ("御臨天下 | 第一人稱皇城 | 位置 " + std::to_string(worldX_).substr(0, 5) + "," + std::to_string(worldY_).substr(0, 5) + " | 輸入 " + input + " | " + simulation_.summary() + " | " + notice_).c_str());
+        SDL_SetWindowTitle(window_, ("御臨天下 | 第一人稱皇城 | 位置 " + std::to_string(worldX_).substr(0, 5) + "," + std::to_string(worldY_).substr(0, 5) + " | 輸入 " + input + " | " + simulation_.summary() + " | 禁軍 " + std::to_string(crowd_.livingGuards()) + " | 流寇 " + std::to_string(crowd_.livingHostiles()) + " | " + notice_).c_str());
         SDL_RenderPresent(renderer_);
     }
 };

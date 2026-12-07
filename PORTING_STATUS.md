@@ -14,6 +14,9 @@
   - 開倉賑濟、整軍備戰、興學育才、減免田賦政策
   - 黃河春汛、北境烽煙、翰林請命事件與二選一結果
   - 盛世、中興、守成、民亂、皇城陷落等結局狀態
+- `native_city.hpp/.cpp`：已接入主迴圈，提供宮城、內城、外城、城門、城牆區域與阻擋判定。
+- `native_crowd.hpp/.cpp`：已接入模擬 tick，提供禁軍、官員、百姓、流寇資料、日常回家移動、接旨與剿匪 API；下一步是將目前舊 billboard 渲染完全替換為此模組。
+- `native_emperor.*`、`native_camera.*`、`native_renderer.*`、`native_ui.*`、`native_services.*`：已建立可編譯模組邊界，將逐步把目前 `main.cpp` 內的對應程式碼搬入。
 
 ## 進行中／下一批
 

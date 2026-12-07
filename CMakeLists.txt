@@ -5,7 +5,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_executable(yulin_native WIN32 main.cpp native_gameplay.cpp)
+add_executable(yulin_native WIN32
+    main.cpp native_gameplay.cpp native_rules.cpp native_city.cpp native_crowd.cpp
+    native_emperor.cpp native_camera.cpp native_ui.cpp native_renderer.cpp native_services.cpp)
 target_compile_definitions(yulin_native PRIVATE SDL_MAIN_HANDLED)
 target_compile_options(yulin_native PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-pedantic>)
 
