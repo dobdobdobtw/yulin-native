@@ -18,6 +18,10 @@ struct NativeNpc {
     int hp{100};
     int mood{60};
     bool alive{true};
+    std::uint32_t brainSeed{0};
+    float thinkClock{0.0f};
+    float energy{1.0f};
+    CityCell goal{};
 };
 
 class NativeCrowd {
@@ -36,7 +40,6 @@ public:
 private:
     std::vector<NativeNpc> npcs_;
     std::uint32_t rng_{1337};
-    float thinkTimer_{0.0f};
 };
 
 } // namespace yulin

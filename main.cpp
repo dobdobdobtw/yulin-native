@@ -2,6 +2,7 @@
 #include "native_city.hpp"
 #include "native_crowd.hpp"
 #include "native_gameplay.hpp"
+#include "native_ground.hpp"
 #include "native_sky.hpp"
 #ifdef _WIN32
 #include <windows.h>
@@ -54,6 +55,9 @@ public:
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         if (!sky_.load(renderer_, "assets/sky_realistic.bmp")) {
             std::cerr << "NativeSky asset unavailable; using procedural fallback: " << SDL_GetError() << '\n';
+        }
+        if (!ground_.load(renderer_, "assets/ground_realistic.bmp")) {
+            std::cerr << "NativeGround asset unavailable; using plain fallback: " << SDL_GetError() << '\n';
         }
         // 先讓視窗取得正常鍵盤焦點；點擊視窗後才捕捉滑鼠，避免 Windows 啟動時鍵盤輸入被搶走。
         SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -143,8 +147,10 @@ private:
     NativeCrowd crowd_;
     ImperialSimulation simulation_;
     NativeSky sky_;
+    NativeGround ground_;
 
     void shutdown() {
+        ground_.shutdown();
         sky_.shutdown();
         if (renderer_) SDL_DestroyRenderer(renderer_);
         if (window_) SDL_DestroyWindow(window_);
@@ -228,12 +234,12 @@ private:
         const float nextX = std::clamp(worldX_ + dx, 1.1f, static_cast<float>(W - 2) - 0.1f);
         const float nextY = std::clamp(worldY_ + dy, 1.1f, static_cast<float>(H - 2) - 0.1f);
         Vec2 cell{static_cast<int>(std::round(nextX)), static_cast<int>(std::round(nextY))};
-        if (!building(cell)) { worldX_ = nextX; worldY_ = nextY; emperor_ = cell; notice_ = "陛下正在巡視皇城。"; }
+        worldX_ = nextX; worldY_ = nextY; emperor_ = cell; notice_ = "陛下正在開放大地上巡視皇城。";
     }
 
     void move(Vec2 delta) {
         Vec2 next{emperor_.x + delta.x, emperor_.y + delta.y};
-        if (!inside(next) || building(next)) { notice_ = "前方有城牆或建築，皇帝無法通行。"; return; }
+        if (!inside(next)) { notice_ = "已到達開放地表邊界。"; return; }
         emperor_ = next;
         notice_ = "陛下正在巡視皇城。";
     }
@@ -300,47 +306,6 @@ private:
     void color(Uint8 r, Uint8 g, Uint8 b, Uint8 a = 255) { SDL_SetRenderDrawColor(renderer_, r, g, b, a); }
     void fill(SDL_Rect rect, Uint8 r, Uint8 g, Uint8 b, Uint8 a = 255) { color(r, g, b, a); SDL_RenderFillRect(renderer_, &rect); }
 
-    void renderGreenWorldFloor(int width, int height, int horizon) {
-        const int floorTop = std::clamp(horizon, 0, height - 1);
-        const int floorHeight = std::max(1, height - floorTop);
-        // 遠處偏青、近處偏亮的草地漸層，取代原本沒有地形感的單色地面。
-        for (int y = floorTop; y < height; ++y) {
-            const float depth = static_cast<float>(y - floorTop) / static_cast<float>(floorHeight);
-            const Uint8 red = static_cast<Uint8>(25.0f + depth * 18.0f);
-            const Uint8 green = static_cast<Uint8>(82.0f + depth * 62.0f);
-            const Uint8 blue = static_cast<Uint8>(38.0f + depth * 20.0f);
-            color(red, green, blue);
-            SDL_RenderDrawLine(renderer_, 0, y, width, y);
-        }
-
-        // 大地圖式透視格線：遠處密集、近處拉開，讓地面具有道路／地塊尺度感。
-        const int vanishingX = width / 2;
-        const int span = width * 2;
-        for (int i = -12; i <= 12; ++i) {
-            const int bottomX = vanishingX + i * 150;
-            color(91, 151, 76, 72);
-            SDL_RenderDrawLine(renderer_, vanishingX, floorTop, bottomX, height);
-        }
-        for (int row = 1; row <= 13; ++row) {
-            const float t = static_cast<float>(row) / 13.0f;
-            const float perspective = t * t;
-            const int y = floorTop + static_cast<int>(perspective * floorHeight);
-            color(83, 143, 70, static_cast<Uint8>(38 + row * 3));
-            SDL_RenderDrawLine(renderer_, 0, y, width, y);
-        }
-
-        // 草地色塊與田野斑紋，固定座標避免每幀閃爍。
-        for (int patch = 0; patch < 34; ++patch) {
-            const int x = (patch * 173 + 47) % width;
-            const int y = floorTop + 20 + ((patch * 97 + 31) % std::max(1, floorHeight - 20));
-            const int size = 3 + (patch % 4);
-            color(static_cast<Uint8>(54 + patch % 3 * 9), static_cast<Uint8>(112 + patch % 4 * 7), 52, 95);
-            SDL_RenderDrawLine(renderer_, x - size, y, x + size, y - 2);
-            SDL_RenderDrawPoint(renderer_, x + size / 2, y + 3);
-        }
-        (void)span;
-    }
-
     void renderCourtHud(int width, int height) {
         const auto& state = simulation_.state();
         const int panelW = 274;
@@ -381,46 +346,9 @@ private:
         const int horizon = height / 2 - static_cast<int>(pitch_ * height * 0.34f);
         color(13, 22, 39); SDL_RenderClear(renderer_);
         sky_.render(renderer_, width, height, horizon, yaw_, pitch_, static_cast<float>(SDL_GetTicks64()) / 1000.0f);
-        renderGreenWorldFloor(width, height, horizon);
+        ground_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, fov);
 
-        // 軟體 ray-casting：每條垂直光線都依城牆距離縮放，形成可旋轉的第一人稱城池。
-        for (int x = 0; x < width; x += 2) {
-            const float camera = (static_cast<float>(x) / width - 0.5f) * fov;
-            const float angle = yaw_ + camera;
-            const float rayX = std::sin(angle), rayY = -std::cos(angle);
-            float distance = 0.08f;
-            Vec2 hit{0, 0};
-            for (; distance < 40.0f; distance += 0.035f) {
-                const float rx = worldX_ + rayX * distance;
-                const float ry = worldY_ + rayY * distance;
-                hit = {static_cast<int>(std::floor(rx)), static_cast<int>(std::floor(ry))};
-                if (!inside(hit) || building(hit)) break;
-            }
-            const float corrected = std::max(0.08f, distance * std::cos(camera));
-            const int wallHeight = std::min(height, static_cast<int>(height * 0.92f / corrected));
-            const int top = horizon - wallHeight / 2;
-            const CityZone zone = city_.zoneAt({hit.x, hit.y});
-            const float distanceShade = std::clamp(1.0f - corrected / 34.0f, 0.38f, 1.0f);
-            Uint8 baseR = 108, baseG = 92, baseB = 72;
-            switch (zone) {
-                case CityZone::Palace: baseR = 190; baseG = 69; baseB = 42; break;
-                case CityZone::InnerCity: baseR = 168; baseG = 116; baseB = 55; break;
-                case CityZone::OuterTown: baseR = 116; baseG = 82; baseB = 55; break;
-                case CityZone::Gate: baseR = 68; baseG = 126; baseB = 145; break;
-                case CityZone::Wall: baseR = 77; baseG = 91; baseB = 105; break;
-                case CityZone::Plain: baseR = 92; baseG = 109; baseB = 65; break;
-            }
-            const Uint8 shadeR = static_cast<Uint8>(baseR * distanceShade);
-            const Uint8 shadeG = static_cast<Uint8>(baseG * distanceShade);
-            const Uint8 shadeB = static_cast<Uint8>(baseB * distanceShade);
-            color(shadeR, shadeG, shadeB);
-            SDL_RenderDrawLine(renderer_, x, top, x, horizon + wallHeight / 2);
-            if ((x / 2) % 12 == 0) {
-                color(static_cast<Uint8>(std::min(235, static_cast<int>(shadeR) + 38)), static_cast<Uint8>(std::min(220, static_cast<int>(shadeG) + 28)), static_cast<Uint8>(std::min(200, static_cast<int>(shadeB) + 18)));
-                SDL_RenderDrawPoint(renderer_, x, top + 2);
-            }
-        }
-
+        // 開放世界模式：城牆與建築 ray-casting 已移除，場景只保留地表、天空與 NPC。
         // NPC 完整由 native_crowd 提供；不同身份使用禁軍、官員、百姓、流寇色彩。
         for (const auto& npc : crowd_.all()) if (npc.alive) {
             const float dx = static_cast<float>(npc.position.x) - worldX_;

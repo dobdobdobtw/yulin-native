@@ -14,8 +14,9 @@
   - 開倉賑濟、整軍備戰、興學育才、減免田賦政策
   - 黃河春汛、北境烽煙、翰林請命事件與二選一結果
   - 盛世、中興、守成、民亂、皇城陷落等結局狀態
-- `native_city.hpp/.cpp`：已接入主迴圈，提供宮城、內城、外城、城門、城牆區域與阻擋判定；第一人稱牆面會依區域使用不同視覺材質色。
-- `native_crowd.hpp/.cpp`：已成為主程式唯一 NPC 資料來源，提供禁軍、官員、百姓、流寇資料、日常回家移動、接旨、交談與剿匪 API；舊的主程式固定 NPC 副本已移除。
+- `native_city.hpp/.cpp`：保留城市資料與互動 API；目前第一人稱場景切換為無牆開放地表，牆面 ray-casting 與行走阻擋已停用。
+- `native_crowd.hpp/.cpp`：已成為主程式唯一 NPC 資料來源，預設生成 300 名 NPC；每名 NPC 擁有獨立 seed、目標、能量、心情與 think clock，逐名執行自主 utility 決策、移動與回應皇帝。
+- `native_ground.hpp/.cpp`：載入 `assets/ground_realistic.bmp`，以第一人稱 yaw、相機位置與 horizon 做重複平鋪透視取樣，移除舊綠色透視格線。
 - `native_emperor.*`、`native_camera.*`、`native_renderer.*`、`native_ui.*`、`native_services.*`：已建立可編譯模組邊界，將逐步把目前 `main.cpp` 內的對應程式碼搬入。
 - `native_sky.*`：已接入主渲染迴圈，提供天空漸層、日夜光源、星點與雲層；第一人稱滑鼠上下左右視角已啟動即捕捉。
 
@@ -23,7 +24,7 @@
 
 - `crowd.ts`：拆成 C++ NPC 資料、職業活動、禁軍編隊、百姓日常、官員自主行動、流寇／叛亂與戰鬥模組。
 - `camera.ts`：把第一人稱相機數值、視野距離、俯仰限制與碰撞邏輯獨立成 `native_camera.*`。
-- `map.ts`／`renderer.ts`：持續把城市區域、城牆、宮殿、外城與夜間光照從目前 ray-casting 地圖拆成可擴充的原生渲染模組；目前已完成區域材質與城區識別的第一批接入。
+- `map.ts`／`renderer.ts`：城市資料仍保留供玩法使用；第一人稱渲染目前採無牆開放地表模式，後續可再逐步恢復可選建築。
 - `ui.ts`：以 SDL2 原生 HUD、暫停、奏摺、政策、建築、交談與結局面板取代瀏覽器 DOM UI。
 - `main.ts` 與音訊模組：加入原生存檔、音效、音量設定、標題狀態與啟動流程。
 

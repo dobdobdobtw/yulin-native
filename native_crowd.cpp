@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <utility>
 
 namespace yulin {
@@ -11,27 +12,55 @@ NativeCrowd::NativeCrowd() { reset(); }
 
 void NativeCrowd::reset() {
     npcs_.clear();
-    npcs_.push_back({"玄武", "禁軍校尉", NpcKind::Guard, {6, 4}, {6, 4}, 100, 72, true});
-    npcs_.push_back({"青雲", "禁軍巡尉", NpcKind::Guard, {24, 10}, {24, 10}, 100, 65, true});
-    npcs_.push_back({"沈相", "首輔大臣", NpcKind::Official, {15, 4}, {15, 4}, 100, 55, true});
-    npcs_.push_back({"蘇掌櫃", "東市商人", NpcKind::Commoner, {24, 4}, {24, 4}, 100, 67, true});
-    npcs_.push_back({"林阿福", "城中百姓", NpcKind::Commoner, {7, 10}, {7, 10}, 100, 50, true});
-    npcs_.push_back({"韓太醫", "太醫令", NpcKind::Official, {19, 10}, {19, 10}, 100, 78, true});
-    npcs_.push_back({"趙小乙", "城門守卒", NpcKind::Guard, {2, 7}, {2, 7}, 100, 58, true});
-    npcs_.push_back({"黑風", "流寇頭目", NpcKind::Rebel, {28, 7}, {28, 7}, 100, 30, true});
+    static constexpr const char* names[] = {"玄武", "青雲", "沈相", "蘇掌櫃", "林阿福", "韓太醫", "趙小乙", "黑風", "雲娘", "李牧"};
+    static constexpr const char* titles[] = {"禁軍校尉", "巡尉", "百姓", "商人", "官員", "工匠", "農戶", "遊俠"};
+    npcs_.reserve(300);
+    for (int i = 0; i < 300; ++i) {
+        const NpcKind kind = i < 35 ? NpcKind::Guard : i < 60 ? NpcKind::Official : i < 285 ? NpcKind::Commoner : NpcKind::Rebel;
+        const CityCell position{2 + (i * 17) % 27, 2 + (i * 29) % 11};
+        NativeNpc npc;
+        npc.name = std::string(names[i % 10]) + std::to_string(i + 1);
+        npc.title = titles[i % 8];
+        npc.kind = kind;
+        npc.position = position;
+        npc.home = position;
+        npc.goal = position;
+        npc.hp = 100;
+        npc.mood = 35 + (i * 13) % 61;
+        npc.alive = true;
+        npc.brainSeed = 0x9E3779B9u ^ static_cast<std::uint32_t>(i * 2654435761u);
+        npc.thinkClock = static_cast<float>(i % 17) * 0.07f;
+        npc.energy = 0.55f + static_cast<float>(i % 40) / 100.0f;
+        npcs_.push_back(std::move(npc));
+    }
 }
 
 void NativeCrowd::tick(float dt, CityCell emperorCell, const NativeCity& city) {
-    (void)emperorCell;
-    thinkTimer_ -= dt;
-    if (thinkTimer_ > 0.0f) return;
-    thinkTimer_ = 0.8f;
+    (void)city;
     for (auto& npc : npcs_) {
-        if (!npc.alive || npc.kind == NpcKind::Rebel || distance(npc.position, npc.home) <= 0) continue;
+        if (!npc.alive) continue;
+        npc.thinkClock -= dt;
+        npc.energy = std::min(1.0f, npc.energy + dt * 0.018f);
+        if (npc.thinkClock > 0.0f) continue;
+
+        // 每名 NPC 以自己的 seed、需求與距離皇帝狀態作一次獨立 utility 決策。
+        npc.brainSeed = npc.brainSeed * 1664525u + 1013904223u;
+        const float impulse = static_cast<float>((npc.brainSeed >> 8) % 1000) / 1000.0f;
+        const bool seekEmperor = distance(npc.position, emperorCell) < 6 && npc.kind != NpcKind::Rebel;
+        const bool returnHome = npc.energy < 0.18f || (npc.kind == NpcKind::Official && npc.mood < 45);
+        if (seekEmperor && impulse > 0.28f) npc.goal = emperorCell;
+        else if (returnHome || impulse < 0.42f) npc.goal = npc.home;
+        else npc.goal = {2 + static_cast<int>((npc.brainSeed >> 16) % 27), 2 + static_cast<int>(npc.brainSeed % 11)};
+
         CityCell next = npc.position;
-        if (next.x < npc.home.x) ++next.x; else if (next.x > npc.home.x) --next.x;
-        if (next.z < npc.home.z) ++next.z; else if (next.z > npc.home.z) --next.z;
-        if (!city.isBlocked(next)) npc.position = next;
+        if (next.x < npc.goal.x) ++next.x; else if (next.x > npc.goal.x) --next.x;
+        if (next.z < npc.goal.z) ++next.z; else if (next.z > npc.goal.z) --next.z;
+        // 已移除城牆碰撞：NPC 可在整個開放地表自由行動。
+        npc.position.x = std::clamp(next.x, 1, 29);
+        npc.position.z = std::clamp(next.z, 1, 13);
+        npc.energy = std::max(0.0f, npc.energy - 0.006f);
+        npc.mood = std::clamp(npc.mood + (seekEmperor ? 1 : -1), 0, 100);
+        npc.thinkClock = 0.35f + impulse * 1.4f;
     }
 }
 
@@ -43,7 +72,11 @@ NativeNpc* NativeCrowd::nearest(CityCell cell, int maxDistance) {
 }
 
 NativeNpc* NativeCrowd::spawn(NpcKind kind, std::string name, std::string title, CityCell position) {
-    npcs_.push_back({std::move(name), std::move(title), kind, position, position, 100, 60, true});
+    NativeNpc npc;
+    npc.name = std::move(name); npc.title = std::move(title); npc.kind = kind;
+    npc.position = position; npc.home = position; npc.goal = position;
+    npc.brainSeed = rng_++;
+    npcs_.push_back(std::move(npc));
     return &npcs_.back();
 }
 
