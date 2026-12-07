@@ -97,7 +97,8 @@ jobs:
           $localVersion | ConvertTo-Json | Set-Content $package\version.json -Encoding UTF8
           $zip = Join-Path $env:GITHUB_WORKSPACE 'yulin-windows-x64-latest.zip'
           if (Test-Path $zip) { Remove-Item $zip -Force }
-          Compress-Archive -Path (Join-Path $package '*') -DestinationPath $zip -CompressionLevel Optimal
+          tar.exe -a -c -f $zip -C $package .
+          if ($LASTEXITCODE -ne 0) { throw "tar package failed with exit code $LASTEXITCODE" }
           $sha256 = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           $manifest = [ordered]@{
             game = '御臨天下'
