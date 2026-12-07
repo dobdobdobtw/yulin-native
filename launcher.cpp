@@ -52,6 +52,10 @@ static bool RunGameWithRetry(const std::wstring& game,
 }
 
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+    // 建築方案 B 已成為 Windows 測試入口的預設場景；更新器與遊戲本體
+    // 會繼承此環境變數，避免使用者雙擊 yulin_native.exe 時又回到舊
+    // SDL2 建築材質路徑。離線 fallback 也維持同一個 PBR 設定。
+    _wputenv_s(L"YULIN_PBR_BUILDING", L"1");
     wchar_t modulePath[MAX_PATH]{};
     const DWORD length = GetModuleFileNameW(nullptr, modulePath, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) return 1;
