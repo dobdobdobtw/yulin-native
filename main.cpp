@@ -96,7 +96,9 @@ public:
                 }
                 if (event.type == SDL_MOUSEMOTION && SDL_GetRelativeMouseMode()) {
                     yaw_ += static_cast<float>(event.motion.xrel) * 0.0035f;
-                    pitch_ = std::clamp(pitch_ + static_cast<float>(event.motion.yrel) * 0.0028f, -0.72f, 0.72f);
+                    // 上下可從接近直上看到接近直下，總垂直視角約 172 度；
+                    // 保留極小安全邊界，避免投影在正上／正下時出現奇異翻轉。
+                    pitch_ = std::clamp(pitch_ + static_cast<float>(event.motion.yrel) * 0.0028f, -1.50f, 1.50f);
                 }
                 if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
                     if (!SDL_GetRelativeMouseMode()) {
