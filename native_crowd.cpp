@@ -69,6 +69,7 @@ void NativeCrowd::tick(float dt, CityCell emperorCell, const NativeCity& city) {
         npc.walking = distanceToGoal > 0.05f;
         if (npc.walking) {
             const float speed = npc.kind == NpcKind::Guard ? 1.55f : 1.15f;
+            npc.facingYaw = std::atan2(dx, -dz);
             const float step = std::min(distanceToGoal, speed * std::max(0.0f, dt));
             npc.worldX += dx / distanceToGoal * step;
             npc.worldZ += dz / distanceToGoal * step;

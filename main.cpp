@@ -437,14 +437,15 @@ private:
             if (sx < -size || sx > width + size || topY > height) continue;
             const bool seekingEmperor = std::abs(npc.goal.x - static_cast<int>(std::round(worldX_))) <= 1 &&
                                          std::abs(npc.goal.z - static_cast<int>(std::round(worldY_))) <= 1;
-            const int animationMode = npc.energy < 0.25f ? 3 : seekingEmperor ? 1 : (npc.walking ? 2 : 0);
+            // 正在移動時優先播放走路；只有停下來面見陛下才做抬手思考動作。
+            const int animationMode = npc.walking ? 2 : (npc.energy < 0.25f ? 3 : seekingEmperor ? 1 : 0);
             // 先畫落地陰影，再畫真正的 3D 三角形角色模型；腳底固定落在地面投影線上。
             const int bodyWidth = std::max(8, size / 2);
             const int bodyLeft = sx - bodyWidth / 2;
             const int headSize = std::max(5, size / 5);
             fill({sx - size / 3, groundY - 3, size * 2 / 3, 5}, 18, 24, 17, 130);
             npcModel_.render(renderer_, width, height, horizon, fov, worldX_, worldY_, yaw_,
-                             npc.worldX, npc.worldZ, 255, 255, 255,
+                             npc.worldX, npc.worldZ, npc.facingYaw, 255, 255, 255,
                              animationMode, npc.animationTime + static_cast<float>(npc.brainSeed % 31u) * 0.13f);
             (void)bodyLeft;
             (void)headSize;

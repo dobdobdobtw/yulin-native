@@ -94,7 +94,8 @@ void NativeModel::shutdown() {
 
 void NativeModel::render(SDL_Renderer* renderer, int width, int height, int horizon, float fov,
                          float cameraX, float cameraY, float yaw, float modelX, float modelY,
-                         Uint8 r, Uint8 g, Uint8 b, int animationMode, float timeSeconds) const {
+                         float modelYaw, Uint8 r, Uint8 g, Uint8 b,
+                         int animationMode, float timeSeconds) const {
     if (!renderer || !loaded() || maxY_ <= minY_) return;
     const float forwardX = std::sin(yaw);
     const float forwardY = -std::cos(yaw);
@@ -149,7 +150,11 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
                 const float outer = std::abs(localX) - 0.11f;
                 localX = side * (0.11f + outer * 0.28f);
                 localY -= outer * 0.70f;
-                if (animationMode == 2) localZ += std::sin(phase + side * 1.2f) * 0.045f;
+                if (animationMode == 2) {
+                    // 左右手反相擺動，配合腿部相反步頻，而不是兩手同時抬高。
+                    localY += std::sin(phase + side * 1.2f) * 0.035f;
+                    localZ += std::sin(phase + side * 1.2f) * 0.065f;
+                }
             }
             if (animationMode == 1 && normalizedY > 0.38f && normalizedY < 0.78f && localX > 0.08f) {
                 localY += 0.10f + std::sin(phase) * 0.035f;
@@ -164,11 +169,13 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
                 localY += std::sin(phase * 0.45f) * 0.018f;
                 if (normalizedY > 0.72f) localZ += 0.025f;
             }
-            const float vertexDepth = depth + localX * forwardX + localZ * forwardY;
-            if (vertexDepth <= 0.2f) { visible = false; break; }
-            const float vertexLateral = lateral + localX * rightX + localZ * rightY;
-            screen[i].position.x = width * 0.5f + vertexLateral / vertexDepth / std::tan(fov * 0.5f) * width * 0.5f;
-            screen[i].position.y = groundY - localY * projection / vertexDepth;
+            const float rotatedX = localX * std::cos(modelYaw) + localZ * std::sin(modelYaw);
+            const float rotatedZ = -localX * std::sin(modelYaw) + localZ * std::cos(modelYaw);
+            const float orientedDepth = depth + rotatedX * forwardX + rotatedZ * forwardY;
+            if (orientedDepth <= 0.2f) { visible = false; break; }
+            const float vertexLateral = lateral + rotatedX * rightX + rotatedZ * rightY;
+            screen[i].position.x = width * 0.5f + vertexLateral / orientedDepth / std::tan(fov * 0.5f) * width * 0.5f;
+            screen[i].position.y = groundY - localY * projection / orientedDepth;
             const Uint8 shade = static_cast<Uint8>(std::clamp(1.15f - depth * 0.045f, 0.45f, 1.0f) * 255.0f);
             screen[i].color = SDL_Color{static_cast<Uint8>(r * shade / 255), static_cast<Uint8>(g * shade / 255), static_cast<Uint8>(b * shade / 255), 255};
             screen[i].tex_coord = {v.u, v.v};

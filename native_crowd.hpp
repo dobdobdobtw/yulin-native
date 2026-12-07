@@ -25,6 +25,7 @@ struct NativeNpc {
     float worldX{0.0f};
     float worldZ{0.0f};
     float animationTime{0.0f};
+    float facingYaw{0.0f};
     bool walking{false};
 };
 
