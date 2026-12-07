@@ -6,11 +6,6 @@
 
 namespace yulin {
 namespace {
-float wrap01(float value) {
-    value = std::fmod(value, 1.0f);
-    return value < 0.0f ? value + 1.0f : value;
-}
-
 float terrainHeight(float x, float y) {
     return 0.08f * std::sin(x * 0.47f) * std::cos(y * 0.39f)
          + 0.035f * std::sin((x + y) * 1.7f);
@@ -52,9 +47,10 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     const float rightY = std::sin(yaw);
     const float projection = static_cast<float>(height) * 0.46f;
     const float cameraHeight = 1.75f;
-    constexpr int rows = 30;
-    constexpr int columns = 34;
-    constexpr float nearDepth = 0.65f;
+    constexpr int rows = 36;
+    constexpr int columns = 40;
+    // 避免相機自身落在最前端三角形內，造成極端俯視時的投影翻折。
+    constexpr float nearDepth = 0.90f;
     constexpr float farDepth = 52.0f;
     constexpr float maxSlope = 0.76f;
 
@@ -94,7 +90,11 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
                 SDL_Vertex vertex{};
                 vertex.position = {screenX, screenY};
                 vertex.color = {255, 255, 255, 255};
-                vertex.tex_coord = {wrap01(wx[i] * 0.115f + wy[i] * 0.073f), wrap01(wx[i] * 0.037f + wy[i] * 0.051f)};
+                // 每個格使用連續的 0..1 UV。世界座標直接 wrap 到 0..1
+                // 時，跨過 0/1 邊界會被 SDL2 走最長路徑插值，造成拉絲破圖。
+                static constexpr float tileU[4] = {0.0f, 1.0f, 1.0f, 0.0f};
+                static constexpr float tileV[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+                vertex.tex_coord = {tileU[i], tileV[i]};
                 vertices.push_back(vertex);
             }
             indices.insert(indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});

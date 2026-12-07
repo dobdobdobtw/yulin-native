@@ -68,14 +68,15 @@ void NativeCrowd::tick(float dt, CityCell emperorCell, const NativeCity& city) {
         const float distanceToGoal = std::sqrt(dx * dx + dz * dz);
         npc.walking = distanceToGoal > 0.05f;
         if (npc.walking) {
-            const float speed = npc.kind == NpcKind::Guard ? 1.55f : 1.15f;
+            // 原本速度對第一人稱視角像快轉，改為較自然的步行速度。
+            const float speed = npc.kind == NpcKind::Guard ? 0.42f : 0.30f;
             npc.facingYaw = std::atan2(dx, -dz);
             const float step = std::min(distanceToGoal, speed * std::max(0.0f, dt));
             npc.worldX += dx / distanceToGoal * step;
             npc.worldZ += dz / distanceToGoal * step;
-            npc.animationTime += std::max(0.0f, dt) * (npc.kind == NpcKind::Guard ? 8.0f : 6.0f);
+            npc.animationTime += std::max(0.0f, dt) * (npc.kind == NpcKind::Guard ? 2.1f : 1.8f);
         } else {
-            npc.animationTime += std::max(0.0f, dt) * 1.5f;
+            npc.animationTime += std::max(0.0f, dt) * 0.9f;
         }
         npc.position.x = std::clamp(static_cast<int>(std::lround(npc.worldX)), 1, NativeCity::Width - 2);
         npc.position.z = std::clamp(static_cast<int>(std::lround(npc.worldZ)), 1, NativeCity::Height - 2);

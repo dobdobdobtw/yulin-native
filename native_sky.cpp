@@ -56,7 +56,8 @@ void NativeSky::render(SDL_Renderer* renderer, int width, int height, int horizo
     if (!renderer || width <= 0 || height <= 0) return;
     const int skyBottom = std::clamp(horizon, 0, height);
     const float skyHeight = static_cast<float>(std::max(1, skyBottom));
-    const float solarAngle = std::fmod(worldTime * 0.12f + 1.10f, 2.0f * Pi);
+    // 世界時間以較慢速度推進，避免太陽在測試時快速橫越天空。
+    const float solarAngle = std::fmod(worldTime * 0.018f + 1.10f, 2.0f * Pi);
     const float sunElevation = std::sin(solarAngle);
     const float daylight = std::clamp(0.5f + 0.5f * sunElevation, 0.06f, 1.0f);
     const float sunset = std::clamp(1.0f - std::abs(sunElevation) * 3.2f, 0.0f, 1.0f) * daylight;
@@ -86,33 +87,38 @@ void NativeSky::render(SDL_Renderer* renderer, int width, int height, int horizo
         const float lateral = dx * rightX + dy * rightY;
         screenX = width / 2 + static_cast<int>(lateral / depth / std::tan(fov * 0.5f) * width * 0.5f);
         screenY = horizon - static_cast<int>((z - 1.65f) * projection / depth) - static_cast<int>(pitch * height * 0.18f);
-        radius = std::clamp(static_cast<int>(projection * 0.22f / depth), 2, width / 18);
+        // 雲層使用較大的世界尺度，避免遠景只剩幾個小白點。
+        radius = std::clamp(static_cast<int>(projection * 0.36f / depth), 5, width / 8);
         return screenX > -radius * 12 && screenX < width + radius * 12 && screenY > -radius * 12 && screenY < skyBottom + radius * 4;
     };
 
     // 太陽在世界中沿著太陽軌道移動；轉動視角只會改變它在畫面中的投影位置。
-    const float sunXWorld = std::cos(solarAngle) * 100.0f;
-    const float sunYWorld = std::sin(solarAngle) * 100.0f;
+    const float sunXWorld = std::cos(solarAngle) * 58.0f;
+    const float sunYWorld = std::sin(solarAngle) * 58.0f;
     int sunX = 0, sunY = 0, sunRadius = 0;
     if (sunElevation > -0.16f && project(sunXWorld, sunYWorld, 38.0f + sunElevation * 18.0f, sunX, sunY, sunRadius)) {
+        // 太陽是天空中的發光圓盤，不應因遠距離投影縮成幾個像素。
+        sunRadius = std::clamp(static_cast<int>(projection * 0.78f / 58.0f), 18, width / 7);
         for (int ring = sunRadius * 8; ring > sunRadius; ring -= 3) drawFilledCircle(renderer, sunX, sunY, ring, 255, 210, 105, 16);
         drawFilledCircle(renderer, sunX, sunY, sunRadius + 5, 255, 190, 76, 125);
         drawFilledCircle(renderer, sunX, sunY, sunRadius, 255, static_cast<Uint8>(226 + sunset * 25), 148, 245);
     }
 
     // 雲朵擁有自己的世界座標與速度，不再把 yaw 加到螢幕 X 座標上。
-    for (int i = 0; i < 8; ++i) {
-        const float cloudSpeed = 0.75f + i * 0.11f;
-        const float cloudX = std::fmod(-35.0f + i * 25.0f + worldTime * cloudSpeed, 150.0f) - 75.0f;
-        const float cloudY = -18.0f + i * 13.0f;
-        const float cloudZ = 12.0f + (i % 3) * 3.0f;
+    for (int i = 0; i < 10; ++i) {
+        const float cloudSpeed = 0.075f + i * 0.012f;
+        const float cloudX = std::fmod(-55.0f + i * 23.0f + worldTime * cloudSpeed, 190.0f) - 95.0f;
+        const float cloudY = -30.0f + i * 13.5f;
+        const float cloudZ = 17.0f + (i % 4) * 4.0f;
         int cx = 0, cy = 0, cr = 0;
         if (!project(cloudX, cloudY, cloudZ, cx, cy, cr)) continue;
-        const int cloudWidth = std::max(18, cr * 5);
-        drawFilledCircle(renderer, cx - cloudWidth / 3, cy + cr / 4, std::max(4, cr * 2 / 3), 245, 250, 255, 155);
-        drawFilledCircle(renderer, cx, cy, std::max(5, cr), 255, 255, 255, 175);
-        drawFilledCircle(renderer, cx + cloudWidth / 3, cy + cr / 5, std::max(4, cr * 3 / 5), 245, 250, 255, 150);
-        setColor(renderer, 255, 255, 255, 125);
+        const int cloudWidth = std::max(42, cr * 8);
+        const int baseY = cy + cr / 3;
+        drawFilledCircle(renderer, cx - cloudWidth * 2 / 5, baseY, std::max(8, cr * 2 / 3), 222, 237, 250, 125);
+        drawFilledCircle(renderer, cx - cloudWidth / 5, cy - cr / 5, std::max(10, cr * 4 / 5), 248, 252, 255, 160);
+        drawFilledCircle(renderer, cx + cloudWidth / 12, cy - cr / 3, std::max(12, cr * 5 / 4), 255, 255, 255, 180);
+        drawFilledCircle(renderer, cx + cloudWidth * 2 / 5, baseY, std::max(9, cr * 3 / 4), 232, 244, 252, 140);
+        setColor(renderer, 245, 250, 255, 120);
         SDL_RenderDrawLine(renderer, cx - cloudWidth / 2, cy + cr, cx + cloudWidth / 2, cy + cr);
     }
 }
