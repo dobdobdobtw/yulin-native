@@ -4,6 +4,7 @@
 #include "native_dialogue.hpp"
 #include "native_gameplay.hpp"
 #include "native_ground.hpp"
+#include "native_houses.hpp"
 #include "native_model.hpp"
 #include "native_sky.hpp"
 #ifdef _WIN32
@@ -168,6 +169,7 @@ private:
     ImperialSimulation simulation_;
     NativeSky sky_;
     NativeGround ground_;
+    NativeHouses houses_;
     NativeModel npcModel_;
     NativeDialogue dialogue_;
 
@@ -258,6 +260,7 @@ private:
         float nextY = std::clamp(worldY_ + dy, 1.1f, static_cast<float>(H - 2) - 0.1f);
         // NPC 具有實體碰撞半徑，玩家不能直接穿過人物模型。
         crowd_.resolvePlayerCollision(nextX, nextY, 0.58f);
+        houses_.resolvePlayerCollision(nextX, nextY, 0.32f);
         nextX = std::clamp(nextX, 1.1f, static_cast<float>(W - 2) - 0.1f);
         nextY = std::clamp(nextY, 1.1f, static_cast<float>(H - 2) - 0.1f);
         Vec2 cell{static_cast<int>(std::round(nextX)), static_cast<int>(std::round(nextY))};
@@ -429,6 +432,7 @@ private:
         // 地面是以世界座標建立的 3D 格網，不再把整張 BMP 當成固定 2D 背景。
         // 皇帝移動與轉身時，深度、透視、地形起伏和材質 UV 都會正確更新。
         ground_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, fov);
+        houses_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, fov);
 
         // 300 名 NPC 的 AI 全部保留，但完整材質模型只交給最近的一批角色。
         // SDL2 原生渲染器是單執行緒提交；若 300 人同時展開 4,851 面，
