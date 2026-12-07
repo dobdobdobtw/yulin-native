@@ -17,7 +17,8 @@ void NativeCrowd::reset() {
     npcs_.reserve(300);
     for (int i = 0; i < 300; ++i) {
         const NpcKind kind = i < 35 ? NpcKind::Guard : i < 60 ? NpcKind::Official : i < 285 ? NpcKind::Commoner : NpcKind::Rebel;
-        CityCell position{2 + (i * 17) % 27, 2 + (i * 29) % 11};
+        CityCell position{2 + (i * 17) % (NativeCity::Width - 4),
+                          2 + (i * 29) % (NativeCity::Height - 4)};
         if (i < 24) {
             position = {15 + (i % 6) - 3, 7 + (i / 6) - 2};
             if (position.x == 15 && position.z == 7) position.x = 16;
@@ -55,7 +56,8 @@ void NativeCrowd::tick(float dt, CityCell emperorCell, const NativeCity& city) {
             const bool returnHome = npc.energy < 0.18f || (npc.kind == NpcKind::Official && npc.mood < 45);
             if (seekEmperor && impulse > 0.28f) npc.goal = emperorCell;
             else if (returnHome || impulse < 0.42f) npc.goal = npc.home;
-            else npc.goal = {2 + static_cast<int>((npc.brainSeed >> 16) % 27), 2 + static_cast<int>(npc.brainSeed % 11)};
+            else npc.goal = {2 + static_cast<int>((npc.brainSeed >> 16) % (NativeCity::Width - 4)),
+                             2 + static_cast<int>(npc.brainSeed % (NativeCity::Height - 4))};
             npc.energy = std::max(0.0f, npc.energy - 0.006f);
             npc.mood = std::clamp(npc.mood + (seekEmperor ? 1 : -1), 0, 100);
             npc.thinkClock = 0.35f + impulse * 1.4f;
@@ -74,8 +76,8 @@ void NativeCrowd::tick(float dt, CityCell emperorCell, const NativeCity& city) {
         } else {
             npc.animationTime += std::max(0.0f, dt) * 1.5f;
         }
-        npc.position.x = std::clamp(static_cast<int>(std::lround(npc.worldX)), 1, 29);
-        npc.position.z = std::clamp(static_cast<int>(std::lround(npc.worldZ)), 1, 13);
+        npc.position.x = std::clamp(static_cast<int>(std::lround(npc.worldX)), 1, NativeCity::Width - 2);
+        npc.position.z = std::clamp(static_cast<int>(std::lround(npc.worldZ)), 1, NativeCity::Height - 2);
     }
 }
 

@@ -24,8 +24,8 @@ struct Vec2 { int x{}; int y{}; };
 
 class NativeGame {
 public:
-    static constexpr int W = 31;
-    static constexpr int H = 15;
+    static constexpr int W = NativeCity::Width;
+    static constexpr int H = NativeCity::Height;
     static constexpr int Cell = 28;
 
     NativeGame() : rng_(1337) {

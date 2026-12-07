@@ -11,8 +11,9 @@ enum class CityZone { Palace, InnerCity, OuterTown, Gate, Wall, Plain };
 
 class NativeCity {
 public:
-    static constexpr int Width = 31;
-    static constexpr int Height = 15;
+    // 中央保留皇城建築區，外圍是可自由行走的開放大地。
+    static constexpr int Width = 100;
+    static constexpr int Height = 60;
 
     NativeCity();
     bool isInside(CityCell cell) const;
