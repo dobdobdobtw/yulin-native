@@ -15,6 +15,8 @@ bool NativeModel::loadObj(SDL_Renderer* renderer, const char* path, const char* 
     shutdown();
     vertices_.clear();
     triangles_.clear();
+    renderOrder_.clear();
+    renderOrderYaw_ = 1000.0f;
     hasUV_ = false;
     std::ifstream input(path);
     if (!input) return false;
@@ -85,6 +87,8 @@ void NativeModel::shutdown() {
     texture_ = nullptr;
     vertices_.clear();
     triangles_.clear();
+    renderOrder_.clear();
+    renderOrderYaw_ = 1000.0f;
     hasUV_ = false;
 }
 
@@ -105,20 +109,31 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
     const float modelScale = 1.72f / (maxY_ - minY_);
     const float groundY = static_cast<float>(horizon) + projection / depth;
 
-    // 先把整個 NPC 的三角形放入一個連續 vertex buffer，最後只提交一次。
-    // 舊版每個三角形呼叫一次 SDL_RenderGeometry，300 名 NPC 會造成大量 draw call。
-    struct PendingTriangle { SDL_Vertex vertices[3]{}; float depth{}; };
-    static thread_local std::vector<PendingTriangle> pending;
+    // 同一幀所有 NPC 使用相同相機方向，因此模型內部三角面順序也相同。
+    // 只在視角改變時排序一次，避免每名 NPC 重複排序 4,851 個三角面。
+    if (renderOrder_.size() != triangles_.size() || std::abs(renderOrderYaw_ - yaw) > 0.00001f) {
+        renderOrder_.resize(triangles_.size());
+        for (std::size_t i = 0; i < renderOrder_.size(); ++i) renderOrder_[i] = i;
+        std::sort(renderOrder_.begin(), renderOrder_.end(), [&](std::size_t lhs, std::size_t rhs) {
+            const auto depth = [&](std::size_t index) {
+                const auto& triangle = triangles_[index];
+                const auto& a = vertices_[triangle.a];
+                const auto& b = vertices_[triangle.b];
+                const auto& c = vertices_[triangle.c];
+                return ((a.x + b.x + c.x) * forwardX + (a.z + b.z + c.z) * forwardY) / 3.0f;
+            };
+            return depth(lhs) > depth(rhs);
+        });
+        renderOrderYaw_ = yaw;
+    }
     static thread_local std::vector<SDL_Vertex> batch;
-    pending.clear();
     batch.clear();
-    if (pending.capacity() < triangles_.size()) pending.reserve(triangles_.size());
     if (batch.capacity() < triangles_.size() * 3) batch.reserve(triangles_.size() * 3);
-    for (const auto& triangle : triangles_) {
+    for (const std::size_t orderIndex : renderOrder_) {
+        const auto& triangle = triangles_[orderIndex];
         const int ids[3] = {triangle.a, triangle.b, triangle.c};
         SDL_Vertex screen[3]{};
         bool visible = true;
-        float triangleDepth = 0.0f;
         for (int i = 0; i < 3; ++i) {
             if (ids[i] < 0 || ids[i] >= static_cast<int>(vertices_.size())) { visible = false; break; }
             const auto& v = vertices_[ids[i]];
@@ -139,7 +154,6 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             }
             const float vertexDepth = depth + localX * forwardX + localZ * forwardY;
             if (vertexDepth <= 0.2f) { visible = false; break; }
-            triangleDepth += vertexDepth;
             const float vertexLateral = lateral + localX * rightX + localZ * rightY;
             screen[i].position.x = width * 0.5f + vertexLateral / vertexDepth / std::tan(fov * 0.5f) * width * 0.5f;
             screen[i].position.y = groundY - localY * projection / vertexDepth;
@@ -148,19 +162,10 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             screen[i].tex_coord = {v.u, v.v};
         }
         if (visible) {
-            pending.push_back({{screen[0], screen[1], screen[2]},
-                               triangleDepth / 3.0f});
+            batch.push_back(screen[0]);
+            batch.push_back(screen[1]);
+            batch.push_back(screen[2]);
         }
-    }
-    // SDL_RenderGeometry 沒有深度緩衝；由遠到近畫面可避免人體三角面互相覆蓋成雜訊。
-    std::sort(pending.begin(), pending.end(), [](const PendingTriangle& a, const PendingTriangle& b) {
-        return a.depth < b.depth;
-    });
-    batch.reserve(pending.size() * 3);
-    for (const auto& triangle : pending) {
-        batch.push_back(triangle.vertices[0]);
-        batch.push_back(triangle.vertices[1]);
-        batch.push_back(triangle.vertices[2]);
     }
     if (!batch.empty()) SDL_RenderGeometry(renderer, texture_ && hasUV_ ? texture_ : nullptr,
                                            batch.data(), static_cast<int>(batch.size()), nullptr, 0);

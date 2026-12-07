@@ -27,6 +27,8 @@ private:
     float minY_{0.0f};
     float maxY_{1.0f};
     bool hasUV_{false};
+    mutable std::vector<std::size_t> renderOrder_;
+    mutable float renderOrderYaw_{1000.0f};
 };
 
 } // namespace yulin
