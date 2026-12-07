@@ -204,82 +204,79 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
         orderBucket.frame = frame;
         orderBucket.animationMode = animationMode;
     }
-    static thread_local std::vector<SDL_Vertex> batch;
-    batch.clear();
-    if (batch.capacity() < triangles_.size() * 3) batch.reserve(triangles_.size() * 3);
+    static thread_local std::vector<SDL_Vertex> vertexBatch;
+    static thread_local std::vector<int> indexBatch;
+    static thread_local std::vector<std::uint8_t> vertexVisible;
+    vertexBatch.resize(vertices_.size());
+    vertexVisible.assign(vertices_.size(), 0);
+    const float phase = timeSeconds * (animationMode == 2 ? 5.5f : 2.4f);
+    constexpr float Pi = 3.1415926535f;
+    const float correctedYaw = Pi * 0.5f - modelYaw;
+    const float yawCos = std::cos(correctedYaw);
+    const float yawSin = std::sin(correctedYaw);
+    const Uint8 shade = static_cast<Uint8>(std::clamp(1.15f - depth * 0.045f, 0.45f, 1.0f) * 255.0f);
+    for (std::size_t vertexIndex = 0; vertexIndex < vertices_.size(); ++vertexIndex) {
+        const auto& v = vertices_[vertexIndex];
+        float localX = v.x * modelScale;
+        float localY = (v.y - minY_) * modelScale;
+        float localZ = v.z * modelScale;
+        if (skeletalAnimation) {
+            const std::size_t offset = (frame * clip->vertexCount + vertexIndex) * 3;
+            localX = clip->frames[offset] * modelScale;
+            localY = (clip->frames[offset + 1] - minY_) * modelScale;
+            localZ = clip->frames[offset + 2] * modelScale;
+        }
+        const float normalizedY = (v.y - minY_) / (maxY_ - minY_);
+        if (!skeletalAnimation && normalizedY > 0.43f && normalizedY < 0.76f && std::abs(localX) > 0.11f) {
+            const float side = localX < 0.0f ? -1.0f : 1.0f;
+            const float outer = std::abs(localX) - 0.11f;
+            localX = side * (0.11f + outer * 0.28f);
+            localY -= outer * 0.70f;
+            if (animationMode == 2) {
+                localY += std::sin(phase + side * 1.2f) * 0.035f;
+                localZ += std::sin(phase + side * 1.2f) * 0.065f;
+            }
+        }
+        if (animationMode == 1 && normalizedY > 0.38f && normalizedY < 0.78f && localX > 0.08f) {
+            localY += 0.10f + std::sin(phase) * 0.035f;
+            localZ += 0.08f + std::cos(phase) * 0.025f;
+        } else if (animationMode == 2) {
+            localY += std::sin(phase) * 0.045f;
+            localZ += std::cos(phase) * 0.035f;
+            if (normalizedY < 0.43f && std::abs(localX) > 0.035f)
+                localZ += std::sin(phase + (localX < 0.0f ? Pi : 0.0f)) * 0.075f;
+        } else if (animationMode == 3) {
+            localY += std::sin(phase * 0.45f) * 0.018f;
+            if (normalizedY > 0.72f) localZ += 0.025f;
+        }
+        const float rotatedX = localX * yawCos + localZ * yawSin;
+        const float rotatedZ = -localX * yawSin + localZ * yawCos;
+        const float horizontalDepth = depth + rotatedX * forwardX + rotatedZ * forwardY;
+        const float viewDepth = horizontalDepth * pitchCos + (1.75f - localY) * pitchSin;
+        if (viewDepth <= modelNearClip) continue;
+        const float viewVertical = horizontalDepth * pitchSin - (1.75f - localY) * pitchCos;
+        const float vertexLateral = lateral + rotatedX * rightX + rotatedZ * rightY;
+        vertexBatch[vertexIndex].position.x = width * 0.5f + vertexLateral / viewDepth / std::tan(fov * 0.5f) * width * 0.5f;
+        vertexBatch[vertexIndex].position.y = height * 0.5f - projection * viewVertical / viewDepth;
+        vertexBatch[vertexIndex].color = SDL_Color{static_cast<Uint8>(r * shade / 255), static_cast<Uint8>(g * shade / 255), static_cast<Uint8>(b * shade / 255), 255};
+        vertexBatch[vertexIndex].tex_coord = {v.u, v.v};
+        vertexVisible[vertexIndex] = 1;
+    }
+    indexBatch.clear();
+    if (indexBatch.capacity() < triangles_.size() * 3) indexBatch.reserve(triangles_.size() * 3);
     for (const std::size_t orderIndex : orderBucket.order) {
         const auto& triangle = triangles_[orderIndex];
-        const int ids[3] = {triangle.a, triangle.b, triangle.c};
-        SDL_Vertex screen[3]{};
-        bool visible = true;
-        for (int i = 0; i < 3; ++i) {
-            if (ids[i] < 0 || ids[i] >= static_cast<int>(vertices_.size())) { visible = false; break; }
-            const auto& v = vertices_[ids[i]];
-            float localX = v.x * modelScale;
-            float localY = (v.y - minY_) * modelScale;
-            float localZ = v.z * modelScale;
-            if (skeletalAnimation) {
-                const std::size_t offset = (frame * clip->vertexCount + static_cast<std::size_t>(ids[i])) * 3;
-                localX = clip->frames[offset] * modelScale;
-                localY = (clip->frames[offset + 1] - minY_) * modelScale;
-                localZ = clip->frames[offset + 2] * modelScale;
-            }
-            const float normalizedY = (v.y - minY_) / (maxY_ - minY_);
-            const float phase = timeSeconds * (animationMode == 2 ? 5.5f : 2.4f);
-            // 生成模型的基礎姿勢是展臂 T-pose；先把雙臂收成自然下垂，
-            // 再疊加思考／行走動作，避免 NPC 永遠像展示模型一樣張開雙手。
-            if (!skeletalAnimation && normalizedY > 0.43f && normalizedY < 0.76f && std::abs(localX) > 0.11f) {
-                const float side = localX < 0.0f ? -1.0f : 1.0f;
-                const float outer = std::abs(localX) - 0.11f;
-                localX = side * (0.11f + outer * 0.28f);
-                localY -= outer * 0.70f;
-                if (animationMode == 2) {
-                    // 左右手反相擺動，配合腿部相反步頻，而不是兩手同時抬高。
-                    localY += std::sin(phase + side * 1.2f) * 0.035f;
-                    localZ += std::sin(phase + side * 1.2f) * 0.065f;
-                }
-            }
-            if (animationMode == 1 && normalizedY > 0.38f && normalizedY < 0.78f && localX > 0.08f) {
-                localY += 0.10f + std::sin(phase) * 0.035f;
-                localZ += 0.08f + std::cos(phase) * 0.025f;
-            } else if (animationMode == 2) {
-                localY += std::sin(phase) * 0.045f;
-                localZ += std::cos(phase) * 0.035f;
-                if (normalizedY < 0.43f && std::abs(localX) > 0.035f) {
-                    localZ += std::sin(phase + (localX < 0.0f ? 3.1415926f : 0.0f)) * 0.075f;
-                }
-            } else if (animationMode == 3) {
-                localY += std::sin(phase * 0.45f) * 0.018f;
-                if (normalizedY > 0.72f) localZ += 0.025f;
-            }
-            // 此 OBJ 的 Z 軸是人物左右寬度，X 軸是前後深度，臉部在 local +X。
-            // world yaw 的前方是 (sin(yaw), -cos(yaw))；用 pi/2-yaw
-            // 將 local +X 精確旋到 NPC 的移動方向。
-            constexpr float Pi = 3.1415926535f;
-            const float correctedYaw = Pi * 0.5f - modelYaw;
-            const float rotatedX = localX * std::cos(correctedYaw) + localZ * std::sin(correctedYaw);
-            const float rotatedZ = -localX * std::sin(correctedYaw) + localZ * std::cos(correctedYaw);
-            const float horizontalDepth = depth + rotatedX * forwardX + rotatedZ * forwardY;
-            const float viewDepth = horizontalDepth * pitchCos + (1.75f - localY) * pitchSin;
-            const float viewVertical = horizontalDepth * pitchSin - (1.75f - localY) * pitchCos;
-            // 模型中心距離不足以保證最高點和手腳也在相機前方；
-            // 俯仰視角下若讓頂點接近零深度，透視除法會把三角形拉到畫面邊緣。
-            if (viewDepth <= modelNearClip) { visible = false; break; }
-            const float vertexLateral = lateral + rotatedX * rightX + rotatedZ * rightY;
-            screen[i].position.x = width * 0.5f + vertexLateral / viewDepth / std::tan(fov * 0.5f) * width * 0.5f;
-            screen[i].position.y = height * 0.5f - projection * viewVertical / viewDepth;
-            const Uint8 shade = static_cast<Uint8>(std::clamp(1.15f - depth * 0.045f, 0.45f, 1.0f) * 255.0f);
-            screen[i].color = SDL_Color{static_cast<Uint8>(r * shade / 255), static_cast<Uint8>(g * shade / 255), static_cast<Uint8>(b * shade / 255), 255};
-            screen[i].tex_coord = {v.u, v.v};
-        }
-        if (visible) {
-            batch.push_back(screen[0]);
-            batch.push_back(screen[1]);
-            batch.push_back(screen[2]);
-        }
+        if (triangle.a < 0 || triangle.b < 0 || triangle.c < 0 ||
+            triangle.a >= static_cast<int>(vertices_.size()) || triangle.b >= static_cast<int>(vertices_.size()) ||
+            triangle.c >= static_cast<int>(vertices_.size()) || !vertexVisible[triangle.a] ||
+            !vertexVisible[triangle.b] || !vertexVisible[triangle.c]) continue;
+        indexBatch.push_back(triangle.a);
+        indexBatch.push_back(triangle.b);
+        indexBatch.push_back(triangle.c);
     }
-    if (!batch.empty()) SDL_RenderGeometry(renderer, texture_ && hasUV_ ? texture_ : nullptr,
-                                           batch.data(), static_cast<int>(batch.size()), nullptr, 0);
+    if (!indexBatch.empty()) SDL_RenderGeometry(renderer, texture_ && hasUV_ ? texture_ : nullptr,
+                                                vertexBatch.data(), static_cast<int>(vertexBatch.size()),
+                                                indexBatch.data(), static_cast<int>(indexBatch.size()));
 }
 
 } // namespace yulin
