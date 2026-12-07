@@ -22,6 +22,10 @@ struct NativeNpc {
     float thinkClock{0.0f};
     float energy{1.0f};
     CityCell goal{};
+    float worldX{0.0f};
+    float worldZ{0.0f};
+    float animationTime{0.0f};
+    bool walking{false};
 };
 
 class NativeCrowd {

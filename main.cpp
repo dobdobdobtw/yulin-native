@@ -124,6 +124,7 @@ public:
             const float dt = std::min(0.1f, static_cast<float>(now - last) / 1000.0f);
             last = now;
             moveContinuous(dt);
+            crowd_.tick(dt, {static_cast<int>(std::round(worldX_)), static_cast<int>(std::round(worldY_))}, city_);
             if (jumpTimer_ > 0) jumpTimer_ = std::max(0.0f, jumpTimer_ - dt);
             if (slashTimer_ > 0) slashTimer_ = std::max(0.0f, slashTimer_ - dt);
             if (now - simulationClock >= 220) {
@@ -314,7 +315,6 @@ private:
     void simulate() {
         simulation_.tick(0.22f);
         stability_ = simulation_.state().morale;
-        crowd_.tick(0.22f, {static_cast<int>(std::round(worldX_)), static_cast<int>(std::round(worldY_))}, city_);
         ++turn_; if (turn_ % 80 == 0) ++day_;
     }
 
@@ -423,8 +423,8 @@ private:
         // 開放世界模式：城牆與建築 ray-casting 已移除，場景只保留地表、天空與 NPC。
         // NPC 完整由 native_crowd 提供；不同身份使用禁軍、官員、百姓、流寇色彩。
         for (const auto& npc : crowd_.all()) if (npc.alive) {
-            const float dx = static_cast<float>(npc.position.x) - worldX_;
-            const float dy = static_cast<float>(npc.position.z) - worldY_;
+            const float dx = npc.worldX - worldX_;
+            const float dy = npc.worldZ - worldY_;
             const float distance = std::sqrt(dx * dx + dy * dy);
             float relative = std::atan2(dx, -dy) - yaw_;
             while (relative > 3.1415926f) relative -= 6.2831852f;
@@ -435,18 +435,17 @@ private:
             const int groundY = std::clamp(horizon + static_cast<int>(height * 0.44f / std::max(0.8f, distance)), horizon + 8, height - 92);
             const int topY = groundY - size;
             if (sx < -size || sx > width + size || topY > height) continue;
-            const bool guard = npc.kind == NpcKind::Guard;
             const bool seekingEmperor = std::abs(npc.goal.x - static_cast<int>(std::round(worldX_))) <= 1 &&
                                          std::abs(npc.goal.z - static_cast<int>(std::round(worldY_))) <= 1;
-            const int animationMode = npc.energy < 0.25f ? 3 : seekingEmperor ? 1 : (guard ? 2 : 0);
+            const int animationMode = npc.energy < 0.25f ? 3 : seekingEmperor ? 1 : (npc.walking ? 2 : 0);
             // 先畫落地陰影，再畫真正的 3D 三角形角色模型；腳底固定落在地面投影線上。
             const int bodyWidth = std::max(8, size / 2);
             const int bodyLeft = sx - bodyWidth / 2;
             const int headSize = std::max(5, size / 5);
             fill({sx - size / 3, groundY - 3, size * 2 / 3, 5}, 18, 24, 17, 130);
             npcModel_.render(renderer_, width, height, horizon, fov, worldX_, worldY_, yaw_,
-                             static_cast<float>(npc.position.x), static_cast<float>(npc.position.z), 255, 255, 255,
-                             animationMode, sceneTime + static_cast<float>(npc.brainSeed % 31u) * 0.13f);
+                             npc.worldX, npc.worldZ, 255, 255, 255,
+                             animationMode, npc.animationTime + static_cast<float>(npc.brainSeed % 31u) * 0.13f);
             (void)bodyLeft;
             (void)headSize;
             fill({sx - size / 4, topY - 5, std::max(7, size / 2), 4}, 25, 25, 25, 230);

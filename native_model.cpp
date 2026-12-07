@@ -107,13 +107,18 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
 
     // 先把整個 NPC 的三角形放入一個連續 vertex buffer，最後只提交一次。
     // 舊版每個三角形呼叫一次 SDL_RenderGeometry，300 名 NPC 會造成大量 draw call。
+    struct PendingTriangle { SDL_Vertex vertices[3]{}; float depth{}; };
+    static thread_local std::vector<PendingTriangle> pending;
     static thread_local std::vector<SDL_Vertex> batch;
+    pending.clear();
     batch.clear();
+    if (pending.capacity() < triangles_.size()) pending.reserve(triangles_.size());
     if (batch.capacity() < triangles_.size() * 3) batch.reserve(triangles_.size() * 3);
     for (const auto& triangle : triangles_) {
         const int ids[3] = {triangle.a, triangle.b, triangle.c};
         SDL_Vertex screen[3]{};
         bool visible = true;
+        float triangleDepth = 0.0f;
         for (int i = 0; i < 3; ++i) {
             if (ids[i] < 0 || ids[i] >= static_cast<int>(vertices_.size())) { visible = false; break; }
             const auto& v = vertices_[ids[i]];
@@ -134,6 +139,7 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             }
             const float vertexDepth = depth + localX * forwardX + localZ * forwardY;
             if (vertexDepth <= 0.2f) { visible = false; break; }
+            triangleDepth += vertexDepth;
             const float vertexLateral = lateral + localX * rightX + localZ * rightY;
             screen[i].position.x = width * 0.5f + vertexLateral / vertexDepth / std::tan(fov * 0.5f) * width * 0.5f;
             screen[i].position.y = groundY - localY * projection / vertexDepth;
@@ -142,10 +148,19 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             screen[i].tex_coord = {v.u, v.v};
         }
         if (visible) {
-            batch.push_back(screen[0]);
-            batch.push_back(screen[1]);
-            batch.push_back(screen[2]);
+            pending.push_back({{screen[0], screen[1], screen[2]},
+                               triangleDepth / 3.0f});
         }
+    }
+    // SDL_RenderGeometry 沒有深度緩衝；由遠到近畫面可避免人體三角面互相覆蓋成雜訊。
+    std::sort(pending.begin(), pending.end(), [](const PendingTriangle& a, const PendingTriangle& b) {
+        return a.depth < b.depth;
+    });
+    batch.reserve(pending.size() * 3);
+    for (const auto& triangle : pending) {
+        batch.push_back(triangle.vertices[0]);
+        batch.push_back(triangle.vertices[1]);
+        batch.push_back(triangle.vertices[2]);
     }
     if (!batch.empty()) SDL_RenderGeometry(renderer, texture_ && hasUV_ ? texture_ : nullptr,
                                            batch.data(), static_cast<int>(batch.size()), nullptr, 0);

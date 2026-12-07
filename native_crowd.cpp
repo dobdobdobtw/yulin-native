@@ -29,6 +29,8 @@ void NativeCrowd::reset() {
         npc.position = position;
         npc.home = position;
         npc.goal = position;
+        npc.worldX = static_cast<float>(position.x);
+        npc.worldZ = static_cast<float>(position.z);
         npc.hp = 100;
         npc.mood = 35 + (i * 13) % 61;
         npc.alive = true;
@@ -45,26 +47,35 @@ void NativeCrowd::tick(float dt, CityCell emperorCell, const NativeCity& city) {
         if (!npc.alive) continue;
         npc.thinkClock -= dt;
         npc.energy = std::min(1.0f, npc.energy + dt * 0.018f);
-        if (npc.thinkClock > 0.0f) continue;
+        if (npc.thinkClock <= 0.0f) {
+            // 每名 NPC 以自己的 seed、需求與距離皇帝狀態作一次獨立 utility 決策。
+            npc.brainSeed = npc.brainSeed * 1664525u + 1013904223u;
+            const float impulse = static_cast<float>((npc.brainSeed >> 8) % 1000) / 1000.0f;
+            const bool seekEmperor = distance(npc.position, emperorCell) < 6 && npc.kind != NpcKind::Rebel;
+            const bool returnHome = npc.energy < 0.18f || (npc.kind == NpcKind::Official && npc.mood < 45);
+            if (seekEmperor && impulse > 0.28f) npc.goal = emperorCell;
+            else if (returnHome || impulse < 0.42f) npc.goal = npc.home;
+            else npc.goal = {2 + static_cast<int>((npc.brainSeed >> 16) % 27), 2 + static_cast<int>(npc.brainSeed % 11)};
+            npc.energy = std::max(0.0f, npc.energy - 0.006f);
+            npc.mood = std::clamp(npc.mood + (seekEmperor ? 1 : -1), 0, 100);
+            npc.thinkClock = 0.35f + impulse * 1.4f;
+        }
 
-        // 每名 NPC 以自己的 seed、需求與距離皇帝狀態作一次獨立 utility 決策。
-        npc.brainSeed = npc.brainSeed * 1664525u + 1013904223u;
-        const float impulse = static_cast<float>((npc.brainSeed >> 8) % 1000) / 1000.0f;
-        const bool seekEmperor = distance(npc.position, emperorCell) < 6 && npc.kind != NpcKind::Rebel;
-        const bool returnHome = npc.energy < 0.18f || (npc.kind == NpcKind::Official && npc.mood < 45);
-        if (seekEmperor && impulse > 0.28f) npc.goal = emperorCell;
-        else if (returnHome || impulse < 0.42f) npc.goal = npc.home;
-        else npc.goal = {2 + static_cast<int>((npc.brainSeed >> 16) % 27), 2 + static_cast<int>(npc.brainSeed % 11)};
-
-        CityCell next = npc.position;
-        if (next.x < npc.goal.x) ++next.x; else if (next.x > npc.goal.x) --next.x;
-        if (next.z < npc.goal.z) ++next.z; else if (next.z > npc.goal.z) --next.z;
-        // 已移除城牆碰撞：NPC 可在整個開放地表自由行動。
-        npc.position.x = std::clamp(next.x, 1, 29);
-        npc.position.z = std::clamp(next.z, 1, 13);
-        npc.energy = std::max(0.0f, npc.energy - 0.006f);
-        npc.mood = std::clamp(npc.mood + (seekEmperor ? 1 : -1), 0, 100);
-        npc.thinkClock = 0.35f + impulse * 1.4f;
+        const float dx = static_cast<float>(npc.goal.x) - npc.worldX;
+        const float dz = static_cast<float>(npc.goal.z) - npc.worldZ;
+        const float distanceToGoal = std::sqrt(dx * dx + dz * dz);
+        npc.walking = distanceToGoal > 0.05f;
+        if (npc.walking) {
+            const float speed = npc.kind == NpcKind::Guard ? 1.55f : 1.15f;
+            const float step = std::min(distanceToGoal, speed * std::max(0.0f, dt));
+            npc.worldX += dx / distanceToGoal * step;
+            npc.worldZ += dz / distanceToGoal * step;
+            npc.animationTime += std::max(0.0f, dt) * (npc.kind == NpcKind::Guard ? 8.0f : 6.0f);
+        } else {
+            npc.animationTime += std::max(0.0f, dt) * 1.5f;
+        }
+        npc.position.x = std::clamp(static_cast<int>(std::lround(npc.worldX)), 1, 29);
+        npc.position.z = std::clamp(static_cast<int>(std::lround(npc.worldZ)), 1, 13);
     }
 }
 
@@ -79,6 +90,8 @@ NativeNpc* NativeCrowd::spawn(NpcKind kind, std::string name, std::string title,
     NativeNpc npc;
     npc.name = std::move(name); npc.title = std::move(title); npc.kind = kind;
     npc.position = position; npc.home = position; npc.goal = position;
+    npc.worldX = static_cast<float>(position.x);
+    npc.worldZ = static_cast<float>(position.z);
     npc.brainSeed = rng_++;
     npcs_.push_back(std::move(npc));
     return &npcs_.back();
@@ -89,6 +102,8 @@ bool NativeCrowd::orderNearest(CityCell emperorCell, std::string& result) {
     if (!npc) { result = "附近沒有能接旨的臣民。"; return false; }
     npc->mood = std::min(100, npc->mood + 5);
     npc->position = npc->home;
+    npc->worldX = static_cast<float>(npc->home.x);
+    npc->worldZ = static_cast<float>(npc->home.z);
     result = npc->name + "領旨，返回職守處理政務。";
     return true;
 }
