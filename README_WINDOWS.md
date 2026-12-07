@@ -7,7 +7,7 @@
 ------------
 
 1. 解壓縮整個 yulin-windows-x64 資料夾。
-2. 雙擊「啟動遊戲.cmd」，或直接雙擊 yulin_native.exe。
+2. 直接雙擊 yulin_native.exe；它會先檢查 GitHub 最新版本，再啟動最新的 yulin_game.exe。
 3. 遊戲視窗取得焦點後，滑鼠會被捕捉作為第一人稱轉頭輸入。
 4. 若要暫時放開滑鼠，按 Esc；再次按 Esc 或點擊遊戲視窗可重新捕捉。
 
@@ -59,12 +59,12 @@ MSVC PowerShell：
 
   .\package_windows.ps1 -Toolchain MSVC -SDL2Root $env:SDL2_ROOT -Version "0.1.0"
 
-產物會放在 dist\yulin-windows，並另外產生 dist\yulin-windows-版本.zip。資料夾內含 yulin_native.exe、SDL2.dll、version.json、launcher.ps1 與「啟動遊戲.cmd」。
+產物會放在 dist\yulin-windows，並另外產生 dist\yulin-windows-版本.zip。資料夾內含 yulin_native.exe（自動更新入口）、yulin_game.exe（遊戲本體）、SDL2.dll、version.json、launcher.ps1 與「啟動遊戲.cmd」。
 
 五、自動更新
 ------------
 
-若要自動更新，請把「啟動遊戲.cmd」作為使用者入口，並在 Windows 環境設定遠端版本檔：
+直接雙擊 yulin_native.exe 就會自動更新；「啟動遊戲.cmd」只是另一個相同入口。若要覆寫遠端版本檔，可在 Windows 環境設定：
 
   $env:YULIN_UPDATE_MANIFEST = "https://你的網域/latest.json"
   .\啟動遊戲.cmd
@@ -73,6 +73,6 @@ latest.json 格式：
 
   { "version": "0.1.1", "package_url": "https://你的網域/yulin-windows-0.1.1.zip" }
 
-啟動器會比較本機 version.json 與 latest.json；遠端版本較新時，下載 ZIP、解壓到暫存目錄、驗證 yulin_native.exe 與 SDL2.dll 後替換本機檔案，再啟動最新版本。無網路或更新失敗時會安全地啟動目前本機版本。
+啟動器會比較本機 version.json 與 latest.json；遠端版本較新時，下載 ZIP、解壓到暫存目錄、驗證 yulin_game.exe 與 SDL2.dll 後替換遊戲本體，再啟動最新版本。無網路或更新失敗時會安全地啟動目前本機版本。
 
 注意：自動更新需要你把 ZIP 與 latest.json 放到自己的 HTTPS 伺服器、GitHub Release 或其他檔案主機；腳本不會自行產生公開下載網址，也不會假造發布服務。

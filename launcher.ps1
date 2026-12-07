@@ -1,8 +1,11 @@
 [CmdletBinding()]
-param([string]$ManifestUrl = $env:YULIN_UPDATE_MANIFEST)
+param(
+    [string]$ManifestUrl = $env:YULIN_UPDATE_MANIFEST,
+    [string]$GameExe = "yulin_game.exe"
+)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$exe = Join-Path $root "yulin_native.exe"
+$exe = Join-Path $root $GameExe
 $localVersionFile = Join-Path $root "version.json"
 $urlFile = Join-Path $root "update-url.txt"
 if ([string]::IsNullOrWhiteSpace($ManifestUrl) -and (Test-Path $urlFile)) {
@@ -22,7 +25,7 @@ function Get-CacheBustedUrl([string]$url) {
 }
 
 function Start-LocalGame {
-    if (-not (Test-Path $exe)) { throw "找不到 yulin_native.exe。" }
+    if (-not (Test-Path $exe)) { throw "找不到 $GameExe。" }
     Start-Process -FilePath $exe -WorkingDirectory $root
 }
 
@@ -49,9 +52,9 @@ try {
     }
     $unpack = Join-Path $temp "unpacked"
     Expand-Archive -Path $zip -DestinationPath $unpack -Force
-    $newExe = Get-ChildItem $unpack -Filter "yulin_native.exe" -Recurse | Select-Object -First 1
+    $newExe = Get-ChildItem $unpack -Filter $GameExe -Recurse | Select-Object -First 1
     $newDll = Get-ChildItem $unpack -Filter "SDL2.dll" -Recurse | Select-Object -First 1
-    if (-not $newExe -or -not $newDll) { throw "更新包缺少 yulin_native.exe 或 SDL2.dll。" }
+    if (-not $newExe -or -not $newDll) { throw "更新包缺少 $GameExe 或 SDL2.dll。" }
     Copy-Item $newExe.FullName $exe -Force
     Copy-Item $newDll.FullName (Join-Path $root "SDL2.dll") -Force
     if (Test-Path (Join-Path $newExe.DirectoryName "version.json")) {
