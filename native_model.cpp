@@ -244,7 +244,9 @@ void NativeModel::render(SDL_Renderer* renderer, int width, int height, int hori
             const float horizontalDepth = depth + rotatedX * forwardX + rotatedZ * forwardY;
             const float viewDepth = horizontalDepth * pitchCos + (1.75f - localY) * pitchSin;
             const float viewVertical = horizontalDepth * pitchSin - (1.75f - localY) * pitchCos;
-            if (viewDepth <= 0.2f) { visible = false; break; }
+            // 模型中心距離不足以保證最高點和手腳也在相機前方；
+            // 俯仰視角下若讓頂點接近零深度，透視除法會把三角形拉到畫面邊緣。
+            if (viewDepth <= modelNearClip) { visible = false; break; }
             const float vertexLateral = lateral + rotatedX * rightX + rotatedZ * rightY;
             screen[i].position.x = width * 0.5f + vertexLateral / viewDepth / std::tan(fov * 0.5f) * width * 0.5f;
             screen[i].position.y = height * 0.5f - projection * viewVertical / viewDepth;

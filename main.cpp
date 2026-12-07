@@ -455,7 +455,9 @@ private:
             const float ady = a->worldZ - worldY_;
             const float bdx = b->worldX - worldX_;
             const float bdy = b->worldZ - worldY_;
-            return adx * adx + ady * ady < bdx * bdx + bdy * bdy;
+            // SDL2 renderer 沒有 3D depth buffer；先畫遠處、最後畫近處，
+            // 讓前方 NPC 正確遮住後方 NPC，而不是產生穿透感。
+            return adx * adx + ady * ady > bdx * bdx + bdy * bdy;
         });
         constexpr std::size_t MaxDetailedNpcModels = 72;
         if (detailedNpcs.size() > MaxDetailedNpcModels) detailedNpcs.resize(MaxDetailedNpcModels);

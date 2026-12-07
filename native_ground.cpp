@@ -63,10 +63,10 @@ void NativeGround::render(SDL_Renderer* renderer, int width, int height, int hor
     constexpr int rows = 36;
     constexpr int columns = 40;
     // 避免相機自身落在最前端三角形內，造成極端俯視時的投影翻折。
-    constexpr float nearDepth = 0.45f;
-    constexpr float farDepth = 52.0f;
-    constexpr float maxSlope = 1.80f;
-    constexpr float cameraNearClip = 0.12f;
+    constexpr float nearDepth = 0.18f;
+    constexpr float farDepth = 180.0f;
+    constexpr float maxSlope = 2.40f;
+    constexpr float cameraNearClip = 0.08f;
 
     // 先填滿地面應有的畫面區域；投影格網在極端俯視角下若有
     // sub-pixel 間隙，不會露出 SDL 清除色形成黑色碎塊。
