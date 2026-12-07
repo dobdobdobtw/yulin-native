@@ -82,6 +82,8 @@ jobs:
           Copy-Item build-release\libwinpthread-1.dll $package\libwinpthread-1.dll
           Copy-Item (Join-Path $env:SDL_ROOT 'bin\SDL2.dll') $package\SDL2.dll
           Copy-Item launcher.ps1, launcher.cmd, README_WINDOWS.md $package
+          New-Item -ItemType Directory -Force $package\assets | Out-Null
+          Copy-Item assets\sky_realistic.bmp $package\assets\sky_realistic.bmp
           "https://github.com/${env:PUBLIC_RELEASE_REPO}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8
           $localVersion = [ordered]@{
             game = '御臨天下'

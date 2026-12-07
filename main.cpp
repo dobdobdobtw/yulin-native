@@ -52,6 +52,9 @@ public:
             return false;
         }
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        if (!sky_.load(renderer_, "assets/sky_realistic.bmp")) {
+            std::cerr << "NativeSky asset unavailable; using procedural fallback: " << SDL_GetError() << '\n';
+        }
         // 先讓視窗取得正常鍵盤焦點；點擊視窗後才捕捉滑鼠，避免 Windows 啟動時鍵盤輸入被搶走。
         SDL_SetRelativeMouseMode(SDL_TRUE);
         SDL_ShowCursor(SDL_DISABLE);
@@ -142,6 +145,7 @@ private:
     NativeSky sky_;
 
     void shutdown() {
+        sky_.shutdown();
         if (renderer_) SDL_DestroyRenderer(renderer_);
         if (window_) SDL_DestroyWindow(window_);
         renderer_ = nullptr;
