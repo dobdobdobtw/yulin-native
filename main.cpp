@@ -420,9 +420,34 @@ private:
         // 皇帝移動與轉身時，深度、透視、地形起伏和材質 UV 都會正確更新。
         ground_.render(renderer_, width, height, horizon, worldX_, worldY_, yaw_, fov);
 
-        // 開放世界模式：城牆與建築 ray-casting 已移除，場景只保留地表、天空與 NPC。
-        // NPC 完整由 native_crowd 提供；不同身份使用禁軍、官員、百姓、流寇色彩。
-        for (const auto& npc : crowd_.all()) if (npc.alive) {
+        // 300 名 NPC 的 AI 全部保留，但完整材質模型只交給最近的一批角色。
+        // SDL2 原生渲染器是單執行緒提交；若 300 人同時展開 4,851 面，
+        // 會讓一個 CPU 核心排隊、GPU 反而等待。遠處角色不值得消耗同等幾何細節。
+        std::vector<const NativeNpc*> detailedNpcs;
+        detailedNpcs.reserve(crowd_.all().size());
+        for (const auto& candidate : crowd_.all()) if (candidate.alive) {
+            const float candidateDx = candidate.worldX - worldX_;
+            const float candidateDy = candidate.worldZ - worldY_;
+            const float candidateDistance = std::sqrt(candidateDx * candidateDx + candidateDy * candidateDy);
+            float candidateRelative = std::atan2(candidateDx, -candidateDy) - yaw_;
+            while (candidateRelative > 3.1415926f) candidateRelative -= 6.2831852f;
+            while (candidateRelative < -3.1415926f) candidateRelative += 6.2831852f;
+            if (candidateDistance < 0.35f || candidateDistance > 28.0f ||
+                std::abs(candidateRelative) > fov * 0.58f) continue;
+            detailedNpcs.push_back(&candidate);
+        }
+        std::sort(detailedNpcs.begin(), detailedNpcs.end(), [&](const NativeNpc* a, const NativeNpc* b) {
+            const float adx = a->worldX - worldX_;
+            const float ady = a->worldZ - worldY_;
+            const float bdx = b->worldX - worldX_;
+            const float bdy = b->worldZ - worldY_;
+            return adx * adx + ady * ady < bdx * bdx + bdy * bdy;
+        });
+        constexpr std::size_t MaxDetailedNpcModels = 72;
+        if (detailedNpcs.size() > MaxDetailedNpcModels) detailedNpcs.resize(MaxDetailedNpcModels);
+
+        for (const NativeNpc* npcPointer : detailedNpcs) {
+            const auto& npc = *npcPointer;
             const float dx = npc.worldX - worldX_;
             const float dy = npc.worldZ - worldY_;
             const float distance = std::sqrt(dx * dx + dy * dy);
