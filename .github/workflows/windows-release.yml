@@ -1,0 +1,106 @@
+name: Windows Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v0.1.0'
+        required: true
+        default: 'v0.1.0'
+
+defaults:
+  run:
+    shell: pwsh
+
+permissions:
+  contents: write
+
+env:
+  SDL_VERSION: '2.30.0'
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: release
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([.-].*)?$') {
+            throw "Tag must look like v0.1.0 or v0.1.0-preview"
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Download SDL2 MinGW development package
+        run: |
+          $url = "https://github.com/libsdl-org/SDL/releases/download/release-${env:SDL_VERSION}/SDL2-devel-${env:SDL_VERSION}-mingw.zip"
+          $archive = Join-Path $env:RUNNER_TEMP "SDL2-devel.zip"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $env:RUNNER_TEMP -Force
+          $root = Join-Path $env:RUNNER_TEMP "SDL2-${env:SDL_VERSION}\x86_64-w64-mingw32"
+          if (-not (Test-Path (Join-Path $root 'bin\SDL2.dll'))) { throw "SDL2 package was not found at $root" }
+          "SDL_ROOT=$root" >> $env:GITHUB_ENV
+
+      - name: Build Windows x64 GUI executable
+        run: |
+          New-Item -ItemType Directory -Force build-release | Out-Null
+          & 'C:\msys64\mingw64\bin\g++.exe' `
+            -std=c++20 -O2 -Wall -Wextra -pedantic `
+            -DSDL_MAIN_HANDLED -mwindows -static-libgcc -static-libstdc++ `
+            -I (Join-Path $env:SDL_ROOT 'include') `
+            main.cpp `
+            -L (Join-Path $env:SDL_ROOT 'lib') -lSDL2 `
+            -o (Join-Path (Resolve-Path build-release) 'yulin_native.exe')
+
+      - name: Assemble portable package
+        run: |
+          $tag = '${{ steps.release.outputs.tag }}'
+          $version = $tag.TrimStart('v')
+          $build = [DateTimeOffset]::UtcNow.ToString('yyyyMMddHHmmss')
+          $package = Join-Path $env:GITHUB_WORKSPACE 'release-package'
+          New-Item -ItemType Directory -Force $package | Out-Null
+          Copy-Item build-release\yulin_native.exe $package\yulin_native.exe
+          Copy-Item (Join-Path $env:SDL_ROOT 'bin\SDL2.dll') $package\SDL2.dll
+          Copy-Item launcher.ps1, launcher.cmd, README_WINDOWS.md $package
+          "https://github.com/${{ github.repository }}/releases/latest/download/latest.json" | Set-Content $package\update-url.txt -Encoding UTF8
+          $localVersion = [ordered]@{
+            game = '御臨天下'
+            version = $version
+            build = [int64]$build
+            executable = 'yulin_native.exe'
+            toolchain = 'MinGW-w64 x86_64'
+          }
+          $localVersion | ConvertTo-Json | Set-Content $package\version.json -Encoding UTF8
+          $zip = Join-Path $env:GITHUB_WORKSPACE 'yulin-windows-x64-latest.zip'
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path (Join-Path $package '*') -DestinationPath $zip -CompressionLevel Optimal
+          $sha256 = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest = [ordered]@{
+            game = '御臨天下'
+            version = $version
+            build = [int64]$build
+            package_url = "https://github.com/${{ github.repository }}/releases/latest/download/yulin-windows-x64-latest.zip"
+            sha256 = $sha256
+          }
+          $manifest | ConvertTo-Json | Set-Content latest.json -Encoding UTF8
+          "ZIP_SHA256=$sha256" >> $env:GITHUB_ENV
+          "BUILD_NUMBER=$build" >> $env:GITHUB_ENV
+
+      - name: Create GitHub Release and upload latest assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ steps.release.outputs.tag }}'
+          gh release create $tag `
+            yulin-windows-x64-latest.zip `
+            latest.json `
+            --repo '${{ github.repository }}' `
+            --title "御臨天下 $tag" `
+            --generate-notes

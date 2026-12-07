@@ -1,0 +1,7 @@
+{
+  "game": "御臨天下",
+  "version": "2026.12.07.emperor-movement-fix",
+  "build": 202612070001,
+  "package_url": "https://YOUR-HOST.example/yulin-windows-x64-latest.zip",
+  "sha256": "PUT_ZIP_SHA256_HERE"
+}

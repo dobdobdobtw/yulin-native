@@ -1,0 +1,21 @@
+# Local build outputs
+/build-*/
+/build_linux/
+/build-mingw/
+/build-msvc/
+/yulin_native
+/*.o
+
+# Generated Windows packages
+/dist/
+
+# Local Manus/browser artifacts
+/.manus/
+
+# SDL2 vendor archive; GitHub Actions downloads it during CI
+/third_party/*.zip
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
